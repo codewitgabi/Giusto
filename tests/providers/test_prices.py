@@ -1,13 +1,25 @@
 """Costs are checked against prices worked out by hand, not a live price list."""
 
+import itertools
 from decimal import Decimal
 
+import httpx2
 import pytest
 from genai_prices import types as library
 
 from api.v1.models import Provider
-from api.v1.services.providers import Reasoning, Tokens, prices
-from api.v1.services.providers.adapter import accepted_settings
+from api.v1.services.providers import (
+    Access,
+    ErrorCode,
+    Message,
+    ModelCall,
+    ModelSettings,
+    ProviderError,
+    Reasoning,
+    Tokens,
+    prices,
+)
+from api.v1.services.providers.adapter import Adapter, accepted_settings
 from scripts.export_models import render_models
 
 
@@ -116,3 +128,46 @@ async def test_what_each_model_accepts(
     assert accepted.temperature is accepted.top_p is sampling
     assert accepted.sampling_needs_no_reasoning is needs_no_reasoning
     assert accepted.reasoning == tuple(Reasoning(level) for level in levels.split())
+
+
+def _kinds_of_models() -> list[tuple[Provider, str]]:
+    """One model for each different set of accepted settings."""
+    kinds = {}
+    for provider, models in prices._accepted_settings().items():
+        for name, settings in models.items():
+            kinds.setdefault((provider, settings), name)
+    return [(Provider(provider), name) for (provider, _), name in kinds.items()]
+
+
+@pytest.mark.parametrize("provider, model", _kinds_of_models())
+async def test_a_saved_setting_is_refused_exactly_when_a_call_would(provider, model):
+    def stop(request: httpx2.Request) -> httpx2.Response:
+        raise httpx2.ConnectError("Not sent")
+
+    transport = httpx2.MockTransport(stop)
+    adapter = Adapter(transport, transport)
+    most = prices._accepted_settings()[provider][model].max_output_tokens
+    lengths = (1, most, most + 1) if most else (1, 10_000_000)
+    levels = (None, *Reasoning)
+    for temperature, top_p, reasoning, length in (
+        *itertools.product((None, 0.5, 1.5), (None, 0.5), levels, (None,)),
+        *itertools.product((None,), (None,), levels, lengths),
+    ):
+        settings = ModelSettings(
+            temperature=temperature,
+            top_p=top_p,
+            reasoning=reasoning,
+            max_output_tokens=length,
+        )
+        call = ModelCall(
+            model=model,
+            messages=[Message(role="user", content="Hi")],
+            settings=settings,
+        )
+        with pytest.raises(ProviderError) as caught:
+            await adapter.call(call, Access(provider, "key"))
+        refused = caught.value.code is ErrorCode.UNSUPPORTED_SETTING
+        assert refused or caught.value.code is ErrorCode.UNAVAILABLE
+        found = prices.find_refused(provider, model, settings)
+        assert bool(found) is refused, settings
+    await adapter.close()

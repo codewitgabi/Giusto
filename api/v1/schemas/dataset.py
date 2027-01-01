@@ -4,16 +4,12 @@ from typing import Annotated, Any, Self
 from pydantic import ConfigDict, Field, StringConstraints, model_validator
 
 from api.response import ErrorResponse
-from api.v1.schemas.common import CamelModel, UTCDateTime
+from api.v1.schemas.common import CamelModel, UTCDateTime, VersionNumber
 from api.v1.services.case_file import RowProblem
 
 DatasetName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
 ]
-
-# The largest number the database's columns hold.
-MAX_INTEGER = 2_147_483_647
-VersionNumber = Annotated[int, Field(ge=1, le=MAX_INTEGER)]
 
 
 class DatasetUpdate(CamelModel):

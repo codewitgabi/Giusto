@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, PlainSerializer
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
 from pydantic.alias_generators import to_camel
 
 
@@ -25,6 +25,12 @@ def _plain_decimal(value: Decimal) -> str:
 # Use for every amount of money in a response. It's sent as text, which keeps
 # every digit, and never as 0E-9.
 Money = Annotated[Decimal, PlainSerializer(_plain_decimal, return_type=str)]
+
+
+# The largest number the database's columns hold.
+MAX_INTEGER = 2_147_483_647
+
+VersionNumber = Annotated[int, Field(ge=1, le=MAX_INTEGER)]
 
 
 class CamelModel(BaseModel):

@@ -4,6 +4,8 @@
       "temperature": true,
       "top_p": true,
       "sampling_needs_no_reasoning": true,
+      "sampling_by_default": false,
+      "sampling_together": true,
       "reasoning": [
         "none",
         "low",
@@ -11,12 +13,15 @@
         "high",
         "xhigh",
         "max"
-      ]
+      ],
+      "max_output_tokens": null
     },
     "gpt-5.6-sol": {
       "temperature": true,
       "top_p": true,
       "sampling_needs_no_reasoning": true,
+      "sampling_by_default": false,
+      "sampling_together": true,
       "reasoning": [
         "none",
         "low",
@@ -24,12 +29,15 @@
         "high",
         "xhigh",
         "max"
-      ]
+      ],
+      "max_output_tokens": null
     },
     "gpt-5.6-terra": {
       "temperature": true,
       "top_p": true,
       "sampling_needs_no_reasoning": true,
+      "sampling_by_default": false,
+      "sampling_together": true,
       "reasoning": [
         "none",
         "low",
@@ -37,24 +45,30 @@
         "high",
         "xhigh",
         "max"
-      ]
+      ],
+      "max_output_tokens": null
     },
     "gpt-6-astra": {
       "temperature": false,
       "top_p": false,
       "sampling_needs_no_reasoning": false,
+      "sampling_by_default": false,
+      "sampling_together": false,
       "reasoning": [
         "low",
         "medium",
         "high",
         "xhigh",
         "max"
-      ]
+      ],
+      "max_output_tokens": null
     },
     "gpt-6-luna": {
       "temperature": true,
       "top_p": true,
       "sampling_needs_no_reasoning": true,
+      "sampling_by_default": false,
+      "sampling_together": true,
       "reasoning": [
         "none",
         "low",
@@ -62,24 +76,30 @@
         "high",
         "xhigh",
         "max"
-      ]
+      ],
+      "max_output_tokens": null
     },
     "gpt-6.1-sol": {
       "temperature": false,
       "top_p": false,
       "sampling_needs_no_reasoning": false,
+      "sampling_by_default": false,
+      "sampling_together": false,
       "reasoning": [
         "low",
         "medium",
         "high",
         "xhigh",
         "max"
-      ]
+      ],
+      "max_output_tokens": null
     },
     "gpt-6.1-terra": {
       "temperature": true,
       "top_p": true,
       "sampling_needs_no_reasoning": true,
+      "sampling_by_default": false,
+      "sampling_together": true,
       "reasoning": [
         "none",
         "low",
@@ -87,43 +107,53 @@
         "high",
         "xhigh",
         "max"
-      ]
+      ],
+      "max_output_tokens": null
     },
     "gpt-6.2-astra": {
       "temperature": false,
       "top_p": false,
       "sampling_needs_no_reasoning": false,
+      "sampling_by_default": false,
+      "sampling_together": false,
       "reasoning": [
         "low",
         "medium",
         "high",
         "xhigh",
         "max"
-      ]
+      ],
+      "max_output_tokens": null
     },
     "gpt-6.2-sol": {
       "temperature": false,
       "top_p": false,
       "sampling_needs_no_reasoning": false,
+      "sampling_by_default": false,
+      "sampling_together": false,
       "reasoning": [
         "low",
         "medium",
         "high",
         "xhigh",
         "max"
-      ]
+      ],
+      "max_output_tokens": null
     },
     "gpt-6.3-astra": {
       "temperature": false,
       "top_p": false,
       "sampling_needs_no_reasoning": false,
+      "sampling_by_default": false,
+      "sampling_together": false,
       "reasoning": [
         "low",
         "medium",
         "high",
         "xhigh",
         "max"
-      ]
+      ],
+      "max_output_tokens": null
     }
   },
   "gemini": {
@@ -131,97 +161,124 @@
       "temperature": true,
       "top_p": true,
       "sampling_needs_no_reasoning": false,
+      "sampling_by_default": true,
+      "sampling_together": true,
       "reasoning": [
         "minimal",
         "low",
         "medium",
         "high"
-      ]
+      ],
+      "max_output_tokens": null
     },
     "gemini-3.1-pro-preview": {
       "temperature": true,
       "top_p": true,
       "sampling_needs_no_reasoning": false,
+      "sampling_by_default": true,
+      "sampling_together": true,
       "reasoning": [
         "low",
         "medium",
         "high"
-      ]
+      ],
+      "max_output_tokens": null
     },
     "gemini-3.5-flash-lite": {
       "temperature": false,
       "top_p": false,
       "sampling_needs_no_reasoning": false,
+      "sampling_by_default": false,
+      "sampling_together": false,
       "reasoning": [
         "minimal",
         "low",
         "medium",
         "high"
-      ]
+      ],
+      "max_output_tokens": null
     },
     "gemini-3.8-flash": {
       "temperature": false,
       "top_p": false,
       "sampling_needs_no_reasoning": false,
+      "sampling_by_default": false,
+      "sampling_together": false,
       "reasoning": [
         "low",
         "medium",
         "high"
-      ]
+      ],
+      "max_output_tokens": null
     },
     "gemini-4-argon": {
       "temperature": false,
       "top_p": false,
       "sampling_needs_no_reasoning": false,
+      "sampling_by_default": false,
+      "sampling_together": false,
       "reasoning": [
         "low",
         "medium",
         "high"
-      ]
+      ],
+      "max_output_tokens": null
     },
     "gemini-4-carbon": {
       "temperature": false,
       "top_p": false,
       "sampling_needs_no_reasoning": false,
+      "sampling_by_default": false,
+      "sampling_together": false,
       "reasoning": [
         "low",
         "medium",
         "high"
-      ]
+      ],
+      "max_output_tokens": null
     },
     "gemini-4-hydrogen": {
       "temperature": false,
       "top_p": false,
       "sampling_needs_no_reasoning": false,
+      "sampling_by_default": false,
+      "sampling_together": false,
       "reasoning": [
         "low",
         "medium",
         "high",
         "xhigh"
-      ]
+      ],
+      "max_output_tokens": null
     },
     "gemini-4-neon": {
       "temperature": false,
       "top_p": false,
       "sampling_needs_no_reasoning": false,
+      "sampling_by_default": false,
+      "sampling_together": false,
       "reasoning": [
         "low",
         "medium",
         "high",
         "xhigh"
-      ]
+      ],
+      "max_output_tokens": null
     },
     "gemini-helium": {
       "temperature": true,
       "top_p": true,
       "sampling_needs_no_reasoning": false,
+      "sampling_by_default": true,
+      "sampling_together": true,
       "reasoning": [
         "minimal",
         "low",
         "medium",
         "high",
         "xhigh"
-      ]
+      ],
+      "max_output_tokens": null
     }
   },
   "anthropic": {
@@ -229,26 +286,34 @@
       "temperature": false,
       "top_p": false,
       "sampling_needs_no_reasoning": false,
+      "sampling_by_default": false,
+      "sampling_together": false,
       "reasoning": [
         "low",
         "medium",
         "high",
         "xhigh",
         "max"
-      ]
+      ],
+      "max_output_tokens": 128000
     },
     "claude-haiku-4-5": {
       "temperature": true,
       "top_p": true,
       "sampling_needs_no_reasoning": false,
+      "sampling_by_default": true,
+      "sampling_together": false,
       "reasoning": [
         "none"
-      ]
+      ],
+      "max_output_tokens": 64000
     },
     "claude-haiku-5-5": {
       "temperature": false,
       "top_p": false,
       "sampling_needs_no_reasoning": false,
+      "sampling_by_default": false,
+      "sampling_together": false,
       "reasoning": [
         "none",
         "low",
@@ -256,12 +321,15 @@
         "high",
         "xhigh",
         "max"
-      ]
+      ],
+      "max_output_tokens": 128000
     },
     "claude-opus-4-8": {
       "temperature": false,
       "top_p": false,
       "sampling_needs_no_reasoning": false,
+      "sampling_by_default": false,
+      "sampling_together": false,
       "reasoning": [
         "none",
         "low",
@@ -269,48 +337,60 @@
         "high",
         "xhigh",
         "max"
-      ]
+      ],
+      "max_output_tokens": 128000
     },
     "claude-opus-5-5": {
       "temperature": false,
       "top_p": false,
       "sampling_needs_no_reasoning": false,
+      "sampling_by_default": false,
+      "sampling_together": false,
       "reasoning": [
         "low",
         "medium",
         "high",
         "xhigh",
         "max"
-      ]
+      ],
+      "max_output_tokens": 128000
     },
     "claude-opus-5-6": {
       "temperature": false,
       "top_p": false,
       "sampling_needs_no_reasoning": false,
+      "sampling_by_default": false,
+      "sampling_together": false,
       "reasoning": [
         "low",
         "medium",
         "high",
         "xhigh",
         "max"
-      ]
+      ],
+      "max_output_tokens": 128000
     },
     "claude-sonnet-4-6": {
       "temperature": true,
       "top_p": true,
       "sampling_needs_no_reasoning": true,
+      "sampling_by_default": true,
+      "sampling_together": false,
       "reasoning": [
         "none",
         "low",
         "medium",
         "high",
         "max"
-      ]
+      ],
+      "max_output_tokens": 128000
     },
     "claude-sonnet-5-5": {
       "temperature": false,
       "top_p": false,
       "sampling_needs_no_reasoning": false,
+      "sampling_by_default": false,
+      "sampling_together": false,
       "reasoning": [
         "none",
         "low",
@@ -318,19 +398,23 @@
         "high",
         "xhigh",
         "max"
-      ]
+      ],
+      "max_output_tokens": 128000
     },
     "claude-sonnet-5-6": {
       "temperature": false,
       "top_p": false,
       "sampling_needs_no_reasoning": false,
+      "sampling_by_default": false,
+      "sampling_together": false,
       "reasoning": [
         "low",
         "medium",
         "high",
         "xhigh",
         "max"
-      ]
+      ],
+      "max_output_tokens": 128000
     }
   }
 }

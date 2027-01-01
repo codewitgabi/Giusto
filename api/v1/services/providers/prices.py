@@ -13,7 +13,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from api.v1.models import Provider
-from api.v1.services.providers.shapes import AcceptedSettings, Reasoning, Tokens
+from api.v1.services.providers.access import MAX_TEMPERATURES
+from api.v1.services.providers.shapes import (
+    AcceptedSettings,
+    ModelSettings,
+    Reasoning,
+    RefusedSetting,
+    Tokens,
+)
 
 if TYPE_CHECKING:
     from genai_prices import types as library
@@ -118,6 +125,21 @@ def all_models(provider: Provider, base_url: str | None) -> list[PricedModel]:
         if not model.deprecated and is_for_text(model.id)
     ]
     return sorted((model for model in priced if model), key=lambda model: model.id)
+
+
+def find_refused(
+    provider: Provider, model: str, settings: ModelSettings
+) -> RefusedSetting | None:
+    """
+    Return a setting that a call would refuse, if there's one. For a model that
+    isn't known, its provider decides when it's called.
+    """
+    accepted = _accepted_settings().get(provider, {}).get(model)
+    refused = accepted.find_refused(settings) if accepted else None
+    highest = MAX_TEMPERATURES.get(provider)
+    if not refused and highest and (settings.temperature or 0) > highest:
+        return RefusedSetting("temperature", f"accepts at most {highest}")
+    return refused
 
 
 def _recent_models(provider: Provider) -> list[PricedModel]:

@@ -10,6 +10,9 @@ from api.v1.models import Provider
 from api.v1.services.providers.network import AddressNotAllowed
 from api.v1.services.providers.shapes import ErrorCode, ProviderError
 
+# Where it's lower than the highest that our own settings allow.
+MAX_TEMPERATURES = {Provider.ANTHROPIC: 1}
+
 BASE_URLS = {
     Provider.OPENAI: "https://api.openai.com/v1",
     Provider.GEMINI: "https://generativelanguage.googleapis.com",

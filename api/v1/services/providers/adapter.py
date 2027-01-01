@@ -21,7 +21,7 @@ from pydantic_ai.messages import (
 from pydantic_ai.models import KnownModelName, Model
 
 from api.v1.models import Provider
-from api.v1.services.providers.access import BASE_URLS, Access
+from api.v1.services.providers.access import BASE_URLS, MAX_TEMPERATURES, Access
 from api.v1.services.providers.network import AddressNotAllowed
 from api.v1.services.providers.shapes import (
     AcceptedSettings,
@@ -294,6 +294,9 @@ class Adapter:
     async def call(self, call: ModelCall, access: Access) -> Answer:
         connector = _CONNECTORS[access.provider]
         custom = access.provider is Provider.CUSTOM
+        highest = MAX_TEMPERATURES.get(access.provider)
+        if highest and (call.settings.temperature or 0) > highest:
+            raise ProviderError(ErrorCode.UNSUPPORTED_SETTING, setting="temperature")
         check = _Check(
             expected=_expected(call.settings, connector),
             key_header=access.header(),
@@ -394,7 +397,11 @@ async def accepted_settings(provider: Provider, name: str) -> AcceptedSettings |
                 and highest is not Reasoning.NONE
                 and not await accepts(temperature=0.5, reasoning=highest)
             ),
+            sampling_by_default=await accepts(temperature=0.5),
+            sampling_together=await samples(temperature=0.5, top_p=0.5),
             reasoning=reasoning,
+            # The library lowers a higher number to this.
+            max_output_tokens=model.profile.get("anthropic_max_output_tokens"),
         )
 
 

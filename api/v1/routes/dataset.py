@@ -2,15 +2,15 @@ import uuid
 from collections.abc import AsyncIterator
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from starlette.requests import ClientDisconnect
 
 from api.database import AppSession, get_db
 from api.response import SuccessResponse, success_response
 from api.v1.dependencies import current_project, owned_project
 from api.v1.models import Project
+from api.v1.schemas.common import MAX_INTEGER, VersionNumber
 from api.v1.schemas.dataset import (
-    MAX_INTEGER,
     DatasetEdit,
     DatasetEdited,
     DatasetListed,
@@ -235,7 +235,7 @@ async def edit_dataset(
 @router.get("/{dataset_id}/versions/{number}/cases", summary="List a version's cases")
 async def list_test_cases(
     dataset_id: uuid.UUID,
-    number: Annotated[int, Path(ge=1, le=MAX_INTEGER)],
+    number: VersionNumber,
     start: Annotated[
         int, Query(ge=0, le=MAX_INTEGER, description="The first position to return.")
     ] = 0,

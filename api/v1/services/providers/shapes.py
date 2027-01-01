@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Annotated, Literal, Self
@@ -37,6 +38,13 @@ class ModelSettings(BaseModel):
 
 
 @dataclass(frozen=True, slots=True)
+class RefusedSetting:
+    setting: str
+    # Follows "The model".
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
 class AcceptedSettings:
     """What a model accepts, with each setting checked on its own."""
 
@@ -44,7 +52,55 @@ class AcceptedSettings:
     top_p: bool
     # Whether those two work only with the level "none".
     sampling_needs_no_reasoning: bool
+    # Whether they work when no level is given, which depends on the model's default.
+    sampling_by_default: bool
+    # Whether a call can have both.
+    sampling_together: bool
     reasoning: tuple[Reasoning, ...]
+    # None if only the provider knows.
+    max_output_tokens: int | None
+
+    def find_refused(self, settings: ModelSettings) -> RefusedSetting | None:
+        """Return the first setting that a call would refuse, if there's one."""
+        most = self.max_output_tokens
+        if most and (settings.max_output_tokens or 0) > most:
+            return RefusedSetting("max_output_tokens", f"accepts at most {most:,}")
+
+        reasoning = settings.reasoning
+        if reasoning is not None and reasoning not in self.reasoning:
+            return RefusedSetting("reasoning", "doesn't accept this level")
+
+        sampling = {"temperature": self.temperature, "top_p": self.top_p}
+        given = [name for name in sampling if getattr(settings, name) is not None]
+        for name in given:
+            if not sampling[name]:
+                return RefusedSetting(name, "doesn't accept this setting")
+        if given and self.sampling_needs_no_reasoning:
+            reasons = reasoning is not Reasoning.NONE
+            if reasoning is None:
+                reasons = not self.sampling_by_default
+            if reasons:
+                return RefusedSetting(
+                    given[0], "accepts this only with the reasoning level none"
+                )
+        if len(given) == 2 and not self.sampling_together:
+            return RefusedSetting(given[1], "doesn't accept this with temperature")
+        return None
+
+
+def check_order(roles: Sequence[str]) -> None:
+    """Raises ``ValueError`` if messages can't be sent in this order."""
+    # Providers disagree on where a later one goes, so a comparison would use
+    # different prompts.
+    if list(roles) != sorted(roles, key=lambda role: role != "system"):
+        raise ValueError("System messages must come before the others")
+    if roles[-1] != "user":
+        raise ValueError("The last message must be from the user")
+    if next(role for role in roles if role != "system") != "user":
+        # Not every provider takes a conversation that the model starts.
+        raise ValueError(
+            "The first message after the system ones must be from the user"
+        )
 
 
 class ModelCall(BaseModel):
@@ -57,13 +113,7 @@ class ModelCall(BaseModel):
 
     @model_validator(mode="after")
     def messages_are_in_order(self) -> Self:
-        roles = [message.role for message in self.messages]
-        # Providers disagree on where a later one goes, so a comparison would use
-        # different prompts.
-        if roles != sorted(roles, key=lambda role: role != "system"):
-            raise ValueError("System messages must come before the others")
-        if roles[-1] != "user":
-            raise ValueError("The last message must be from the user")
+        check_order([message.role for message in self.messages])
         return self
 
 

@@ -4,8 +4,8 @@ Giusto tests, monitors, and improves AI features, and gives each release a clear
 verdict: **ship**, **don't ship**, or **not enough evidence**.
 
 It's in early development: so far the API has accounts, private projects, model
-connections, and datasets, and the Python SDK is an empty package. The [feature map](docs/feature-map.md) lists what's
-planned and in what order.
+connections, datasets, and prompts, and the Python SDK is an empty package. The
+[feature map](docs/feature-map.md) lists what's planned and in what order.
 
 | Path | Contents |
 | --- | --- |
@@ -155,6 +155,30 @@ cases. Each of these saves the next version:
 
 A dataset can't be deleted once a run has used it, because the run's results need its
 cases.
+
+## Prompts
+
+A prompt is saved with its connection, model, and settings, in versions that never
+change. Create one with `POST /api/v1/projects/{project_id}/prompts`:
+
+```json
+{
+  "name": "Support reply",
+  "messages": [
+    { "role": "system", "content": "You answer customers of a shoe shop." },
+    { "role": "user", "content": "Reply in a {{tone}} tone: {{question}}" }
+  ],
+  "connection": "openai",
+  "model": "gpt-6-luna",
+  "settings": { "maxOutputTokens": 500 }
+}
+```
+
+`{{question}}` is filled in with each test case's input of that name, and `\{{` writes
+the braces themselves. After a real backslash, as in a Windows path, write two:
+`C:\docs\\{{file}}`. An input is never read as a template. Models follow system
+messages more closely, so keep inputs you don't trust, such as what customers write, out
+of them.
 
 ## Trying a model
 

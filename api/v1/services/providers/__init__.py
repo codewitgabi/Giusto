@@ -17,6 +17,7 @@ from api.v1.services.providers.shapes import (
     Reasoning,
     StopReason,
     Tokens,
+    check_order,
 )
 
 __all__ = [
@@ -33,5 +34,6 @@ __all__ = [
     "Reasoning",
     "StopReason",
     "Tokens",
+    "check_order",
     "provider_service",
 ]

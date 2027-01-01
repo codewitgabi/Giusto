@@ -73,7 +73,7 @@ Python, FastAPI, PostgreSQL, Redis.
 
 ### B5. Prompt management
 
-- [ ] **B5.1 Prompt versions** `Alpha`: prompt, model, and settings, frozen on creation.
+- [x] **B5.1 Prompt versions** `Alpha`: prompt, model, and settings, frozen on creation.
 - [ ] **B5.2 Release labels** `Launch`: movable labels, such as `production`.
 - [ ] **B5.3 Rollback** `Launch`: moves a label back to an earlier version.
 - [ ] **B5.4 Fetch by label** `Launch`: endpoint the SDK uses to load the released prompt.

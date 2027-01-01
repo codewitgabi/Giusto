@@ -5,8 +5,9 @@ import uuid
 
 import pytest
 
-from api.v1.models import RunStatus
+from api.v1.models import Provider, RunStatus
 from api.v1.services.api_key import api_key_service
+from api.v1.services.connection import connection_service
 from scripts.export_openapi import render_contract
 from tests.factories import create_project, create_user, create_workspace, sign_in_as
 
@@ -16,18 +17,31 @@ PUBLIC = {"getHealth", "signUp", "signIn", "signOut"}
 # The only operations that accept the project's API key.
 FOR_API_KEYS = {
     "editDataset",
+    "createPrompt",
     "getProject",
+    "getPromptVersion",
     "listDatasetVersions",
     "listDatasets",
     "listModels",
+    "listPromptVersions",
+    "listPrompts",
     "listTestCases",
+    "savePromptVersion",
     "uploadDataset",
     "uploadDatasetVersion",
     "watchRunProgress",
 }
 
+PROMPT = {
+    "messages": [{"role": "user", "content": "Hi"}],
+    "connection": "openai",
+    "model": "gpt-6-luna",
+}
+
 # What an operation needs to succeed, besides its path.
 REQUESTS = {
+    "createPrompt": {"json": {"name": "New", **PROMPT}},
+    "savePromptVersion": {"json": {"baseVersion": 1, **PROMPT}},
     "editDataset": {"json": {"baseVersion": 1, "add": [{"input": {"q": "Hi"}}]}},
     "uploadDataset": {"params": {"name": "New", "format": "csv"}, "content": "q\nHi"},
     "uploadDatasetVersion": {"params": {"format": "csv"}, "content": "q\nHi"},
@@ -63,6 +77,9 @@ async def real_ids(session) -> dict[str, str]:
     # If access were ever allowed, a finished run's stream would end at once.
     workspace.run.status = RunStatus.COMPLETED
     api_key, _ = await api_key_service.create(session, workspace.project.id, "CI")
+    await connection_service.save(
+        session, workspace.project.id, "openai", Provider.OPENAI, key="sk-1"
+    )
     return {
         "api_key_id": str(api_key.id),
         "dataset_id": str(workspace.dataset_version.dataset_id),
@@ -70,6 +87,7 @@ async def real_ids(session) -> dict[str, str]:
         "number": "1",
         "price_id": str(uuid.uuid4()),
         "project_id": str(workspace.project.id),
+        "prompt_id": str(workspace.prompt_version.prompt_id),
         "run_id": str(workspace.run.id),
     }
 

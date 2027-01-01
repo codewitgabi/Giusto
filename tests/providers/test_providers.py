@@ -425,6 +425,8 @@ async def test_a_supported_setting_is_sent(providers, provider, model, settings)
         (Provider.GEMINI, "gemini-3.8-flash", {"reasoning": "none"}),
         (Provider.ANTHROPIC, "claude-opus-5-6", {"reasoning": "none"}),
         (Provider.ANTHROPIC, "claude-opus-5-6", {"max_output_tokens": 10_000_000}),
+        # Anthropic's highest is 1.
+        (Provider.ANTHROPIC, "claude-haiku-4-5", {"temperature": 1.5}),
     ],
 )
 async def test_a_setting_the_model_would_ignore_is_refused_before_sending(
@@ -681,6 +683,13 @@ async def test_calls_at_the_same_time_dont_mix_up_their_settings(providers):
     [
         {"messages": []},
         {"messages": [{"role": "assistant", "content": "hi"}]},
+        {
+            "messages": [
+                {"role": "system", "content": "hi"},
+                {"role": "assistant", "content": "hi"},
+                {"role": "user", "content": "hi"},
+            ]
+        },
         {
             "messages": [
                 {"role": "user", "content": "hi"},
