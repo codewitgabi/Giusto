@@ -38,7 +38,7 @@ Python, FastAPI, PostgreSQL, Redis.
 - [x] **B1.2 Database and migrations** `Alpha`: PostgreSQL schema for the main records, with immutability enforced for dataset, prompt, and scorer versions.
 - [x] **B1.3 Job queue** `Alpha`: Redis-backed queue shared by runs and, later, traces. A stopped worker loses and duplicates nothing.
 - [x] **B1.4 API contract** `Alpha` †: versioned REST API with a published OpenAPI file. The web repo generates its client from it.
-- [ ] **B1.5 Live progress stream** `Alpha`: pushes run progress to the web app and CLI.
+- [x] **B1.5 Live progress stream** `Alpha`: pushes run progress to the web app and CLI.
 
 ### B2. Access and security
 

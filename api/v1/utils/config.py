@@ -38,6 +38,10 @@ class Config(BaseSettings):
     # How long a worker that's shutting down waits for its jobs to finish.
     WORKER_SHUTDOWN_SECONDS: int = 20
 
+    # Opens routes that don't check yet who is asking. Never turn this on where
+    # other people can reach the API.
+    ALLOW_UNCHECKED_ACCESS: bool = False
+
     # Comma-separated origins allowed to call the API from a browser.
     ALLOWED_ORIGINS: str = "http://localhost:3000"
 

@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, PlainSerializer
@@ -15,6 +16,15 @@ def _iso_utc(value: datetime) -> str:
 
 # Use for every timestamp in a response: 2027-01-04T09:30:00.000Z
 UTCDateTime = Annotated[datetime, PlainSerializer(_iso_utc, return_type=str)]
+
+
+def _plain_decimal(value: Decimal) -> str:
+    return format(value, "f")
+
+
+# Use for every amount of money in a response. It's sent as text, which keeps
+# every digit, and never as 0E-9.
+Money = Annotated[Decimal, PlainSerializer(_plain_decimal, return_type=str)]
 
 
 class CamelModel(BaseModel):

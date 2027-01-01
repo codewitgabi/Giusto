@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.database import db
-from api.openapi import operation_id
+from api.openapi import correct_stream_errors, operation_id
 from api.redis import redis_db
 from api.v1.middlewares.errors import register_error_handlers
 from api.v1.middlewares.logging import LoggingMiddleware
@@ -50,6 +50,13 @@ register_error_handlers(app)
 
 app.include_router(health_router)
 app.include_router(v1_router)
+correct_stream_errors(app)
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=config.PORT)
+    uvicorn.run(
+        app,
+        host="0.0.0.0",
+        port=config.PORT,
+        # Otherwise an open stream would keep the server from stopping.
+        timeout_graceful_shutdown=10,
+    )

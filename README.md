@@ -35,6 +35,9 @@ The API runs at `http://localhost:5001`, with docs at `/docs`, its OpenAPI file
 at `/openapi.json`, and a health check at `/health`. Without a worker or Redis,
 health is `degraded` and the API still serves requests.
 
+To run the API with `uvicorn` directly, add `--timeout-graceful-shutdown 10`, or an
+open progress stream will keep it from stopping.
+
 ## Tests
 
 ```bash

@@ -74,7 +74,8 @@ async def test_every_job_runs_within_the_limit(
         nonlocal now_running, most_running
         now_running += 1
         most_running = max(most_running, now_running)
-        await asyncio.sleep(0.05)
+        # Long enough for jobs to overlap on a busy machine.
+        await asyncio.sleep(0.3)
         now_running -= 1
         ran.append(job.payload["n"])
 

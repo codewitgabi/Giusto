@@ -69,7 +69,7 @@ as a breaking change.
 - Services take the request's `AppSession` and commit once their unit of work
   succeeds. `get_db` rolls back when a request raises.
 - Schemas inherit `CamelModel`: snake_case in Python, camelCase in JSON.
-  Timestamps in responses use `UTCDateTime`.
+  In responses, timestamps use `UTCDateTime` and money uses `Money`.
 - Raise `APIError(status, "stable_code", **fields)` for anything a client reacts
   to. Never rename a code that has shipped.
 - Errors are `{success, status_code, message, error, ...fields}`. Handlers are in
@@ -113,6 +113,11 @@ as a breaking change.
   before the commit, and register its function with `@job_service.handler(kind)`
   in a module that `worker.py` imports. A job can run twice, so make handlers safe
   to repeat. Raise `PermanentJobError` when a retry can't help.
+- Streams use FastAPI's `EventSourceResponse`. Check access and existence in a
+  dependency, since errors can't be sent once a stream starts. Close what the
+  stream reads from in a dependency too, because FastAPI doesn't. Don't hold a
+  database session open for the stream's whole life. Call
+  `run_progress_service.announce()` after committing a change to a run.
 - All I/O is async. Don't block in a handler.
 - Datetimes are UTC-aware.
 - Settings come from the `config` singleton in `utils/config.py`. Add new ones to

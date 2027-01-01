@@ -31,6 +31,20 @@ def test_every_operation_has_its_own_name():
     assert len(names) == len(set(names))
 
 
+def test_a_streams_errors_are_described_as_json():
+    paths = json.loads(render_contract())["paths"]
+    responses = paths["/api/v1/runs/{run_id}/progress"]["get"]["responses"]
+
+    content_types = {
+        status: list(response["content"]) for status, response in responses.items()
+    }
+    assert content_types == {
+        "200": ["text/event-stream"],
+        "422": ["application/json"],
+        "default": ["application/json"],
+    }
+
+
 class Widget(CamelModel):
     widget_id: int
 
