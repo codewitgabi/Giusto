@@ -25,6 +25,7 @@ class Connection(UUIDPrimaryKeyMixin, ProjectMixin, TimestampMixin, Base):
 
     __tablename__ = "connections"
     __table_args__ = (
+        UniqueConstraint("id", "project_id"),
         UniqueConstraint("project_id", "name"),
         CheckConstraint(
             "(provider = 'custom') = (base_url IS NOT NULL)", name="address"

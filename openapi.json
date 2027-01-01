@@ -911,6 +911,261 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/models": {
+      "get": {
+        "tags": [
+          "Models"
+        ],
+        "summary": "List the models with a price",
+        "description": "These are suggestions, for each of the project's connections. Any other model\nworks too, by its name, once the project enters its price.",
+        "operationId": "listModels",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_list_ModelOut__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/model-prices": {
+      "get": {
+        "tags": [
+          "Models"
+        ],
+        "summary": "List the prices a project entered",
+        "operationId": "listModelPrices",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_list_ModelPriceOut__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Models"
+        ],
+        "summary": "Save or replace a model's price",
+        "description": "This is used instead of the known price, if there is one. Results keep the cost\nthey had. Giving the connection another address removes its prices.",
+        "operationId": "saveModelPrice",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelPriceSave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_ModelPriceOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/model-prices/{price_id}": {
+      "delete": {
+        "tags": [
+          "Models"
+        ],
+        "summary": "Remove a price a project entered",
+        "operationId": "removeModelPrice",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "price_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Price Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_NoneType_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/runs/{run_id}/progress": {
       "get": {
         "tags": [
@@ -1008,6 +1263,40 @@
   },
   "components": {
     "schemas": {
+      "AcceptedSettingsOut": {
+        "properties": {
+          "temperature": {
+            "type": "boolean",
+            "title": "Temperature"
+          },
+          "topP": {
+            "type": "boolean",
+            "title": "Topp"
+          },
+          "samplingNeedsNoReasoning": {
+            "type": "boolean",
+            "title": "Samplingneedsnoreasoning",
+            "description": "Whether temperature and topP work only with the reasoning level `none`."
+          },
+          "reasoning": {
+            "items": {
+              "$ref": "#/components/schemas/Reasoning"
+            },
+            "type": "array",
+            "title": "Reasoning",
+            "description": "The levels it accepts, lowest first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "temperature",
+          "topP",
+          "samplingNeedsNoReasoning",
+          "reasoning"
+        ],
+        "title": "AcceptedSettingsOut",
+        "description": "Each is checked on its own, so a call can still refuse two together."
+      },
       "ApiKeyCreate": {
         "properties": {
           "name": {
@@ -1318,6 +1607,187 @@
         ],
         "title": "HealthReport"
       },
+      "ModelOut": {
+        "properties": {
+          "connection": {
+            "type": "string",
+            "title": "Connection"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "contextWindow": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contextwindow"
+          },
+          "inputUsdPerMillion": {
+            "type": "string",
+            "title": "Inputusdpermillion"
+          },
+          "outputUsdPerMillion": {
+            "type": "string",
+            "title": "Outputusdpermillion"
+          },
+          "changesAboveInputTokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changesaboveinputtokens",
+            "description": "A call with more input tokens than this has other prices."
+          },
+          "isOwnPrice": {
+            "type": "boolean",
+            "title": "Isownprice",
+            "description": "Whether the project entered the price."
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AcceptedSettingsOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null if only the provider knows what the model accepts."
+          }
+        },
+        "type": "object",
+        "required": [
+          "connection",
+          "model",
+          "name",
+          "contextWindow",
+          "inputUsdPerMillion",
+          "outputUsdPerMillion",
+          "changesAboveInputTokens",
+          "isOwnPrice",
+          "settings"
+        ],
+        "title": "ModelOut"
+      },
+      "ModelPriceOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "connection": {
+            "type": "string",
+            "title": "Connection"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "inputUsdPerMillion": {
+            "type": "string",
+            "title": "Inputusdpermillion"
+          },
+          "outputUsdPerMillion": {
+            "type": "string",
+            "title": "Outputusdpermillion"
+          },
+          "savedAt": {
+            "type": "string",
+            "title": "Savedat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "connection",
+          "model",
+          "inputUsdPerMillion",
+          "outputUsdPerMillion",
+          "savedAt"
+        ],
+        "title": "ModelPriceOut"
+      },
+      "ModelPriceSave": {
+        "properties": {
+          "connection": {
+            "type": "string",
+            "maxLength": 50,
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "title": "Connection"
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Model",
+            "description": "Its name as the provider writes it."
+          },
+          "inputUsdPerMillion": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Inputusdpermillion",
+            "description": "US dollars for a million tokens. 0 if it's free.",
+            "examples": [
+              "0.25"
+            ]
+          },
+          "outputUsdPerMillion": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Outputusdpermillion",
+            "description": "US dollars for a million tokens. 0 if it's free.",
+            "examples": [
+              "0.25"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "connection",
+          "model",
+          "inputUsdPerMillion",
+          "outputUsdPerMillion"
+        ],
+        "title": "ModelPriceSave"
+      },
       "ProjectCreate": {
         "properties": {
           "name": {
@@ -1386,6 +1856,20 @@
           "custom"
         ],
         "title": "Provider"
+      },
+      "Reasoning": {
+        "type": "string",
+        "enum": [
+          "none",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "title": "Reasoning",
+        "description": "How much a model thinks before it answers. Few models accept every level."
       },
       "RunProgress": {
         "properties": {
@@ -1540,6 +2024,35 @@
         ],
         "title": "SuccessResponse[ConnectionOut]"
       },
+      "SuccessResponse_ModelPriceOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "status_code": {
+            "type": "integer",
+            "title": "Status Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ModelPriceOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "status_code",
+          "message",
+          "data"
+        ],
+        "title": "SuccessResponse[ModelPriceOut]"
+      },
       "SuccessResponse_NoneType_": {
         "properties": {
           "success": {
@@ -1693,6 +2206,72 @@
           "data"
         ],
         "title": "SuccessResponse[list[ConnectionOut]]"
+      },
+      "SuccessResponse_list_ModelOut__": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "status_code": {
+            "type": "integer",
+            "title": "Status Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ModelOut"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "status_code",
+          "message",
+          "data"
+        ],
+        "title": "SuccessResponse[list[ModelOut]]"
+      },
+      "SuccessResponse_list_ModelPriceOut__": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "status_code": {
+            "type": "integer",
+            "title": "Status Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ModelPriceOut"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "status_code",
+          "message",
+          "data"
+        ],
+        "title": "SuccessResponse[list[ModelPriceOut]]"
       },
       "SuccessResponse_list_ProjectOut__": {
         "properties": {

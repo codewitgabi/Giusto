@@ -59,7 +59,7 @@ Python, FastAPI, PostgreSQL, Redis.
 - [x] **B3.2 OpenAI** `Alpha`
 - [x] **B3.3 Gemini and Anthropic** `Alpha`
 - [x] **B3.6 Custom connections** `Alpha` †: any compatible provider, by its address and key.
-- [ ] **B3.4 Price table** `Alpha` †: per-model prices used by estimates and actual cost.
+- [x] **B3.4 Price table** `Alpha` †: per-model prices used by estimates and actual cost.
 - [ ] **B3.5 Application target** `Launch` †: calls a running app or agent over HTTP as one of the compared versions.
 
 ### B4. Datasets

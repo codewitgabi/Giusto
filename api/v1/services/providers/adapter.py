@@ -5,7 +5,7 @@ from collections.abc import Callable
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from http.cookiejar import CookieJar, DefaultCookiePolicy
-from typing import Any
+from typing import Any, get_args
 
 import httpx2
 from pydantic_ai import exceptions as library
@@ -18,14 +18,16 @@ from pydantic_ai.messages import (
     TextPart,
     UserPromptPart,
 )
-from pydantic_ai.models import Model
+from pydantic_ai.models import KnownModelName, Model
 
 from api.v1.models import Provider
 from api.v1.services.providers.access import BASE_URLS, Access
 from api.v1.services.providers.network import AddressNotAllowed
 from api.v1.services.providers.shapes import (
+    AcceptedSettings,
     Answer,
     ErrorCode,
+    Message,
     ModelCall,
     ModelSettings,
     ProviderError,
@@ -304,18 +306,8 @@ class Adapter:
                 access,
                 self._custom_http if custom else self._http,
             )
-            _check.set(check)
             started = time.perf_counter()
-            async with asyncio.timeout(call.timeout_seconds):
-                response = await model_request(
-                    model,
-                    _messages(call),
-                    model_settings={
-                        **_settings(call.settings),
-                        **connector.options(model, call.settings),
-                        "timeout": call.timeout_seconds,
-                    },
-                )
+            response = await _request(model, connector, call, check)
             latency_ms = round((time.perf_counter() - started) * 1000)
         except Exception as error:
             # Without "from None", a log of this error would include the provider's.
@@ -325,6 +317,85 @@ class Adapter:
     async def close(self) -> None:
         await self._http.aclose()
         await self._custom_http.aclose()
+
+
+async def _request(
+    model: Model, connector: _Connector, call: ModelCall, check: _Check
+) -> ModelResponse:
+    _check.set(check)
+    async with asyncio.timeout(call.timeout_seconds):
+        return await model_request(
+            model,
+            _messages(call),
+            model_settings={
+                **_settings(call.settings),
+                **connector.options(model, call.settings),
+                "timeout": call.timeout_seconds,
+            },
+        )
+
+
+def current_models(provider: Provider) -> list[str]:
+    """Return the names of a provider's recent models, which the library lists."""
+    prefix = {
+        Provider.OPENAI: "openai:",
+        Provider.GEMINI: "google:",
+        Provider.ANTHROPIC: "anthropic:",
+    }[provider]
+    names = get_args(KnownModelName.__value__)
+    return [name.removeprefix(prefix) for name in names if name.startswith(prefix)]
+
+
+async def accepted_settings(provider: Provider, name: str) -> AcceptedSettings | None:
+    """
+    Find what a model accepts by making each request up to the point of sending it.
+    A real call is checked in the same way, so the two can't disagree.
+    """
+
+    def stop(request: httpx2.Request) -> httpx2.Response:
+        raise httpx2.ConnectError("Not sent")
+
+    connector = _CONNECTORS[provider]
+    access = Access(provider, "none")
+    async with Adapter._client(httpx2.MockTransport(stop)) as http:
+        model = await asyncio.to_thread(connector.build, name, access, http)
+
+        async def accepts(**values: Any) -> bool:
+            call = ModelCall(
+                model=name,
+                messages=(Message(role="user", content="-"),),
+                settings=ModelSettings(**values),
+            )
+            check = _Check(_expected(call.settings, connector), access.header())
+            try:
+                await _request(model, connector, call, check)
+            except Exception:
+                # Always, as nothing answers. Only how far it got matters.
+                pass
+            return check.sent
+
+        if not await accepts():
+            return None
+        reasoning = tuple([r for r in Reasoning if await accepts(reasoning=r)])
+        can_turn_off = Reasoning.NONE in reasoning
+
+        async def samples(**value: float) -> bool:
+            return await accepts(**value) or (
+                can_turn_off and await accepts(**value, reasoning=Reasoning.NONE)
+            )
+
+        temperature, top_p = await samples(temperature=0.5), await samples(top_p=0.5)
+        highest = reasoning[-1] if reasoning else Reasoning.NONE
+        return AcceptedSettings(
+            temperature=temperature,
+            top_p=top_p,
+            sampling_needs_no_reasoning=(
+                temperature
+                and highest is not Reasoning.NONE
+                and not await accepts(temperature=0.5, reasoning=highest)
+            ),
+            reasoning=reasoning,
+        )
 
 
 async def _check_request(request: httpx2.Request) -> None:

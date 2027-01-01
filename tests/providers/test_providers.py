@@ -707,7 +707,8 @@ def test_a_call_that_makes_no_sense_is_refused(changes):
 def test_starting_up_doesnt_load_the_providers_packages():
     code = (
         "import sys, main, worker;"
-        "print([n for n in ('pydantic_ai', 'openai', 'anthropic', 'google.genai')"
+        "print([n for n in ('pydantic_ai', 'openai', 'anthropic', 'google.genai',"
+        " 'genai_prices')"
         " if n in sys.modules])"
     )
     result = subprocess.run(

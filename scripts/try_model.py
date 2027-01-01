@@ -22,6 +22,7 @@ from api.v1.services.providers import (
     ModelSettings,
     ProviderError,
     Reasoning,
+    prices,
     provider_service,
 )
 
@@ -39,6 +40,11 @@ async def main(call: ModelCall, access: Access) -> None:
     print(f"Stopped: {answer.stop_reason}")
     print(f"Time:    {answer.latency_ms} ms")
     print(f"Tokens:  {answer.tokens or 'not reported'}")
+    known = prices.find_model(access.provider, access.base_url, call.model)
+    if known and answer.tokens:
+        print(f"Cost:    ${known.price.cost(answer.tokens):f}")
+    else:
+        print("Cost:    unknown")
 
 
 if __name__ == "__main__":

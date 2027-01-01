@@ -102,6 +102,21 @@ If the script finds keys it can't read, it lists them and changes nothing. When 
 key that encrypted them is gone for good, add `--remove-unreadable` to delete them and
 re-encrypt the rest. Their projects then have to enter those keys again.
 
+### Prices
+
+Giusto knows the prices of common models, and uses them to work out what a run costs.
+`GET /api/v1/projects/{project_id}/models` lists them, with the settings each model
+accepts. For any other model, or if you pay another price, enter your own with
+`PUT /api/v1/projects/{project_id}/model-prices`, in US dollars for a million tokens:
+
+```json
+{ "connection": "my-server", "model": "llama4", "inputUsdPerMillion": 0, "outputUsdPerMillion": 0 }
+```
+
+A model with no price isn't taken to be free: Giusto asks for its price first. The known
+prices come with the `genai-prices` package. To update them, run
+`uv lock --upgrade-package genai-prices`, then `uv sync`.
+
 ## Trying a model
 
 This makes one real call, which costs a little. It asks for your key, and neither shows

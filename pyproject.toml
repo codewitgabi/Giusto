@@ -12,6 +12,7 @@ dependencies = [
     "cryptography>=51.0.1",
     "email-validator>=2.4.0",
     "fastapi>=0.170.9",
+    "genai-prices>=0.4.2",
     "httpcore2>=2.18.4",
     "httpx2>=2.18.4",
     "pydantic-ai-slim[anthropic,google,openai]>=2.85.0",

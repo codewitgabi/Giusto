@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from api.v1.models import Base, Job, Project, Provider, Run, RunVersion, Score
 from api.v1.services.api_key import api_key_service
 from api.v1.services.connection import connection_service
+from api.v1.services.model_price import model_price_service
 from tests.factories import create_workspace
 
 SHARED_TABLES = {"projects", "users", "user_sessions", "auth_attempts"}
@@ -62,6 +63,14 @@ async def test_deleting_a_project_deletes_only_its_rows(session, workspace):
         await api_key_service.create(session, project.id, "CI")
         await connection_service.save(
             session, project.id, "openai", Provider.OPENAI, key="sk-1"
+        )
+        await model_price_service.save(
+            session,
+            project.id,
+            "openai",
+            "gpt-99",
+            input_usd_per_million=Decimal(1),
+            output_usd_per_million=Decimal(1),
         )
     await session.commit()
 

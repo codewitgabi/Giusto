@@ -5,7 +5,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from api.database import AppSession
-from api.v1.models import Connection, Provider
+from api.v1.models import Connection, ModelPrice, Provider
 from api.v1.models.base import utc_now
 from api.v1.services.providers import (
     Access,
@@ -36,7 +36,7 @@ class ConnectionService:
     ) -> Connection:
         """
         Save a connection, replacing the one with its name. A new address never
-        gets the old key, which its new owner could then read.
+        gets the old key, which its new owner could then read, or the old prices.
         """
         if name in list(Provider) and name != provider:
             raise APIError(
@@ -56,9 +56,12 @@ class ConnectionService:
                 ) from None
         before = (
             await session.execute(
-                select(Connection.id, Connection.updated_at).where(
-                    Connection.project_id == project_id, Connection.name == name
-                )
+                select(
+                    Connection.id,
+                    Connection.provider,
+                    Connection.base_url,
+                    Connection.updated_at,
+                ).where(Connection.project_id == project_id, Connection.name == name)
             )
         ).one_or_none()
         # Gives the database connection back while the provider answers.
@@ -97,6 +100,11 @@ class ConnectionService:
             # Someone saved or removed it during the check, and theirs is newer.
             raise APIError(
                 409, "connection_changed", "The connection changed while it was saved"
+            )
+        if before and (before.provider, before.base_url) != (provider, base_url):
+            # Another service has other prices, and this one's may have been zero.
+            await session.execute(
+                delete(ModelPrice).where(ModelPrice.connection_id == saved.id)
             )
         await session.commit()
         return saved

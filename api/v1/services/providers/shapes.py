@@ -36,6 +36,17 @@ class ModelSettings(BaseModel):
     reasoning: Reasoning | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class AcceptedSettings:
+    """What a model accepts, with each setting checked on its own."""
+
+    temperature: bool
+    top_p: bool
+    # Whether those two work only with the level "none".
+    sampling_needs_no_reasoning: bool
+    reasoning: tuple[Reasoning, ...]
+
+
 class ModelCall(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 

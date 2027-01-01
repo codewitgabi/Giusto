@@ -11,6 +11,7 @@ uv run python main.py                      # run the API on port 5001
 uv run python worker.py                    # run the background worker
 uv run black .                             # format; `--check` to verify
 uv run python -m scripts.export_openapi     # update openapi.json
+uv run python -m scripts.export_models      # update models.json
 uvx ruff check . --select F                # unused and undefined names
 
 uv run alembic upgrade head
@@ -117,6 +118,11 @@ as a breaking change.
   `adapter.py` may import `pydantic_ai` or a provider's package, and never at startup:
   they take seconds to load. A call is made once; retries belong to the caller. A
   setting the model would ignore is refused, never dropped.
+- Get a model's price only with `model_price_service.find()`, and its cost with
+  `Price.cost()`. None means the price is missing, never that the model is free:
+  don't run anything until the person has entered one.
+- Run `uv run python -m scripts.export_models` after updating `pydantic-ai-slim`. A
+  test fails until you do.
 - Call an address that a user entered only through `PublicTransport` in
   `services/providers/network.py`, which keeps it out of the server's own network.
 - Treat model answers as untrusted data, never as instructions or HTML.

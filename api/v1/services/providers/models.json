@@ -1,0 +1,336 @@
+{
+  "openai": {
+    "gpt-5.6-luna": {
+      "temperature": true,
+      "top_p": true,
+      "sampling_needs_no_reasoning": true,
+      "reasoning": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "gpt-5.6-sol": {
+      "temperature": true,
+      "top_p": true,
+      "sampling_needs_no_reasoning": true,
+      "reasoning": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "gpt-5.6-terra": {
+      "temperature": true,
+      "top_p": true,
+      "sampling_needs_no_reasoning": true,
+      "reasoning": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "gpt-6-astra": {
+      "temperature": false,
+      "top_p": false,
+      "sampling_needs_no_reasoning": false,
+      "reasoning": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "gpt-6-luna": {
+      "temperature": true,
+      "top_p": true,
+      "sampling_needs_no_reasoning": true,
+      "reasoning": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "gpt-6.1-sol": {
+      "temperature": false,
+      "top_p": false,
+      "sampling_needs_no_reasoning": false,
+      "reasoning": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "gpt-6.1-terra": {
+      "temperature": true,
+      "top_p": true,
+      "sampling_needs_no_reasoning": true,
+      "reasoning": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "gpt-6.2-astra": {
+      "temperature": false,
+      "top_p": false,
+      "sampling_needs_no_reasoning": false,
+      "reasoning": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "gpt-6.2-sol": {
+      "temperature": false,
+      "top_p": false,
+      "sampling_needs_no_reasoning": false,
+      "reasoning": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "gpt-6.3-astra": {
+      "temperature": false,
+      "top_p": false,
+      "sampling_needs_no_reasoning": false,
+      "reasoning": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    }
+  },
+  "gemini": {
+    "gemini-3.1-flash-lite": {
+      "temperature": true,
+      "top_p": true,
+      "sampling_needs_no_reasoning": false,
+      "reasoning": [
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "gemini-3.1-pro-preview": {
+      "temperature": true,
+      "top_p": true,
+      "sampling_needs_no_reasoning": false,
+      "reasoning": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "gemini-3.5-flash-lite": {
+      "temperature": false,
+      "top_p": false,
+      "sampling_needs_no_reasoning": false,
+      "reasoning": [
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "gemini-3.8-flash": {
+      "temperature": false,
+      "top_p": false,
+      "sampling_needs_no_reasoning": false,
+      "reasoning": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "gemini-4-argon": {
+      "temperature": false,
+      "top_p": false,
+      "sampling_needs_no_reasoning": false,
+      "reasoning": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "gemini-4-carbon": {
+      "temperature": false,
+      "top_p": false,
+      "sampling_needs_no_reasoning": false,
+      "reasoning": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "gemini-4-hydrogen": {
+      "temperature": false,
+      "top_p": false,
+      "sampling_needs_no_reasoning": false,
+      "reasoning": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ]
+    },
+    "gemini-4-neon": {
+      "temperature": false,
+      "top_p": false,
+      "sampling_needs_no_reasoning": false,
+      "reasoning": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ]
+    },
+    "gemini-helium": {
+      "temperature": true,
+      "top_p": true,
+      "sampling_needs_no_reasoning": false,
+      "reasoning": [
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ]
+    }
+  },
+  "anthropic": {
+    "claude-fable-5-2": {
+      "temperature": false,
+      "top_p": false,
+      "sampling_needs_no_reasoning": false,
+      "reasoning": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "claude-haiku-4-5": {
+      "temperature": true,
+      "top_p": true,
+      "sampling_needs_no_reasoning": false,
+      "reasoning": [
+        "none"
+      ]
+    },
+    "claude-haiku-5-5": {
+      "temperature": false,
+      "top_p": false,
+      "sampling_needs_no_reasoning": false,
+      "reasoning": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "claude-opus-4-8": {
+      "temperature": false,
+      "top_p": false,
+      "sampling_needs_no_reasoning": false,
+      "reasoning": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "claude-opus-5-5": {
+      "temperature": false,
+      "top_p": false,
+      "sampling_needs_no_reasoning": false,
+      "reasoning": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "claude-opus-5-6": {
+      "temperature": false,
+      "top_p": false,
+      "sampling_needs_no_reasoning": false,
+      "reasoning": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "claude-sonnet-4-6": {
+      "temperature": true,
+      "top_p": true,
+      "sampling_needs_no_reasoning": true,
+      "reasoning": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "max"
+      ]
+    },
+    "claude-sonnet-5-5": {
+      "temperature": false,
+      "top_p": false,
+      "sampling_needs_no_reasoning": false,
+      "reasoning": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "claude-sonnet-5-6": {
+      "temperature": false,
+      "top_p": false,
+      "sampling_needs_no_reasoning": false,
+      "reasoning": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    }
+  }
+}

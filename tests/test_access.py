@@ -14,7 +14,7 @@ from tests.factories import create_project, create_user, create_workspace, sign_
 PUBLIC = {"getHealth", "signUp", "signIn", "signOut"}
 
 # The only operations that accept the project's API key.
-FOR_API_KEYS = {"getProject", "watchRunProgress"}
+FOR_API_KEYS = {"getProject", "listModels", "watchRunProgress"}
 
 # Each operation's name, with its method and path.
 OPERATIONS = {
@@ -47,6 +47,7 @@ async def real_ids(session) -> dict[str, str]:
     return {
         "api_key_id": str(api_key.id),
         "name": "openai",
+        "price_id": str(uuid.uuid4()),
         "project_id": str(workspace.project.id),
         "run_id": str(workspace.run.id),
     }
