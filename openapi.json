@@ -2403,6 +2403,306 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/runs": {
+      "post": {
+        "tags": [
+          "Runs"
+        ],
+        "summary": "Set up a run and see its expected cost",
+        "description": "Saves a run that compares two prompt versions on a dataset version. It calls no\nmodel and costs nothing.",
+        "operationId": "createRun",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_RunOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRunResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Runs"
+        ],
+        "summary": "List a project's runs, newest first",
+        "operationId": "listRuns",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,16}_[0-9a-f]{32}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`nextBefore` of the page before.",
+              "title": "Before"
+            },
+            "description": "`nextBefore` of the page before."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_RunPage_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/runs/{run_id}": {
+      "get": {
+        "tags": [
+          "Runs"
+        ],
+        "summary": "Get a run",
+        "operationId": "getRun",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_RunOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Runs"
+        ],
+        "summary": "Delete a run and its results",
+        "description": "Refused while it's running.",
+        "operationId": "removeRun",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_NoneType_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/runs/{run_id}/progress": {
       "get": {
         "tags": [
@@ -3162,6 +3462,46 @@
         "title": "InvalidRowOut",
         "description": "A row's line in the file, and what's wrong with it."
       },
+      "InvalidRunResponse": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": false,
+            "title": "Success",
+            "default": false
+          },
+          "status_code": {
+            "type": "integer",
+            "title": "Status Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "error": {
+            "type": "string",
+            "title": "Error"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/RunProblemOut"
+            },
+            "type": "array",
+            "title": "Errors"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "success",
+          "status_code",
+          "message",
+          "error",
+          "errors"
+        ],
+        "title": "InvalidRunResponse",
+        "description": "The error is `invalid_run`, with each thing that keeps the run from starting, or\n`validation_failed`, with each field that isn't valid."
+      },
       "ModelOut": {
         "properties": {
           "connection": {
@@ -3367,6 +3707,15 @@
         ],
         "title": "NewCase"
       },
+      "OutputBasis": {
+        "type": "string",
+        "enum": [
+          "past_answers",
+          "guess"
+        ],
+        "title": "OutputBasis",
+        "description": "Where an estimate takes the length of the answers from."
+      },
       "ProjectCreate": {
         "properties": {
           "name": {
@@ -3436,7 +3785,7 @@
             "maxItems": 200,
             "minItems": 1,
             "title": "Messages",
-            "description": "System messages come first. Of the others, the first and the last are from the user."
+            "description": "System messages come first. Of the others, the first and the last are from the user. Together they can have 100 variables."
           },
           "connection": {
             "type": "string",
@@ -3803,7 +4152,7 @@
             "maxItems": 200,
             "minItems": 1,
             "title": "Messages",
-            "description": "System messages come first. Of the others, the first and the last are from the user."
+            "description": "System messages come first. Of the others, the first and the last are from the user. Together they can have 100 variables."
           },
           "connection": {
             "type": "string",
@@ -3897,6 +4246,324 @@
         ],
         "title": "RowProblem"
       },
+      "RunCreate": {
+        "properties": {
+          "datasetVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Datasetversionid"
+          },
+          "currentVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Currentversionid",
+            "description": "The prompt version in use now."
+          },
+          "newVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Newversionid",
+            "description": "The prompt version to compare with it. It can be the same one, which shows how much answers vary by chance."
+          },
+          "repeats": {
+            "type": "integer",
+            "enum": [
+              1,
+              3,
+              5,
+              7,
+              9
+            ],
+            "title": "Repeats",
+            "description": "How often each version answers each case. It's odd, so a pass or fail can't end in a tie.",
+            "default": 3
+          },
+          "parallelCalls": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Parallelcalls",
+            "description": "The most calls at the same time.",
+            "default": 20
+          },
+          "maxAverageCostUsd": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "maximum": 1000000.0,
+                    "exclusiveMinimum": 0.0
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "description": "The most an answer of the new version may cost on average.",
+                "examples": [
+                  "2.50"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maxaveragecostusd"
+          },
+          "maxP95LatencyMs": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "description": "The time within which 95% of the new version's answers must arrive."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maxp95Latencyms"
+          },
+          "spendingCapUsd": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "maximum": 1000000.0,
+                    "exclusiveMinimum": 0.0
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "description": "The run stops when it has cost this much. Left out, it's twice the expected cost.",
+                "examples": [
+                  "2.50"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spendingcapusd"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "datasetVersionId",
+          "currentVersionId",
+          "newVersionId"
+        ],
+        "title": "RunCreate"
+      },
+      "RunOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus"
+          },
+          "datasetId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Datasetid"
+          },
+          "datasetName": {
+            "type": "string",
+            "title": "Datasetname"
+          },
+          "datasetVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Datasetversionid"
+          },
+          "datasetNumber": {
+            "type": "integer",
+            "title": "Datasetnumber"
+          },
+          "caseCount": {
+            "type": "integer",
+            "title": "Casecount"
+          },
+          "repeats": {
+            "type": "integer",
+            "title": "Repeats"
+          },
+          "parallelCalls": {
+            "type": "integer",
+            "title": "Parallelcalls"
+          },
+          "maxAverageCostUsd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maxaveragecostusd"
+          },
+          "maxP95LatencyMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maxp95Latencyms"
+          },
+          "spendingCapUsd": {
+            "type": "string",
+            "title": "Spendingcapusd"
+          },
+          "estimatedCostUsd": {
+            "type": "string",
+            "title": "Estimatedcostusd"
+          },
+          "actualCostUsd": {
+            "type": "string",
+            "title": "Actualcostusd"
+          },
+          "current": {
+            "$ref": "#/components/schemas/RunVersionOut"
+          },
+          "new": {
+            "$ref": "#/components/schemas/RunVersionOut"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/RunWarning"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Createdat"
+          },
+          "startedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startedat"
+          },
+          "finishedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finishedat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "datasetId",
+          "datasetName",
+          "datasetVersionId",
+          "datasetNumber",
+          "caseCount",
+          "repeats",
+          "parallelCalls",
+          "maxAverageCostUsd",
+          "maxP95LatencyMs",
+          "spendingCapUsd",
+          "estimatedCostUsd",
+          "actualCostUsd",
+          "current",
+          "new",
+          "warnings",
+          "createdAt",
+          "startedAt",
+          "finishedAt"
+        ],
+        "title": "RunOut"
+      },
+      "RunPage": {
+        "properties": {
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/RunOut"
+            },
+            "type": "array",
+            "title": "Runs"
+          },
+          "nextBefore": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextbefore",
+            "description": "Send it as `before` for the next page. Null at the end."
+          }
+        },
+        "type": "object",
+        "required": [
+          "runs",
+          "nextBefore"
+        ],
+        "title": "RunPage"
+      },
+      "RunProblemOut": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "variable": {
+            "type": "string",
+            "title": "Variable"
+          },
+          "case_count": {
+            "type": "integer",
+            "title": "Case Count"
+          },
+          "first_positions": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "First Positions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "message",
+          "type"
+        ],
+        "title": "RunProblemOut"
+      },
       "RunProgress": {
         "properties": {
           "status": {
@@ -3944,6 +4611,87 @@
           "cancelled"
         ],
         "title": "RunStatus"
+      },
+      "RunVersionOut": {
+        "properties": {
+          "promptId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Promptid"
+          },
+          "promptName": {
+            "type": "string",
+            "title": "Promptname"
+          },
+          "promptVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Promptversionid"
+          },
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "connection": {
+            "type": "string",
+            "title": "Connection"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "estimatedInputTokens": {
+            "type": "integer",
+            "title": "Estimatedinputtokens"
+          },
+          "estimatedOutputTokens": {
+            "type": "integer",
+            "title": "Estimatedoutputtokens"
+          },
+          "outputBasis": {
+            "$ref": "#/components/schemas/OutputBasis",
+            "description": "Whether the length of the answers comes from the prompt version's past ones, or is a guess because it has none."
+          },
+          "estimatedCostUsd": {
+            "type": "string",
+            "title": "Estimatedcostusd"
+          },
+          "highestCostUsd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Highestcostusd",
+            "description": "About what it costs if every answer is as long as the prompt allows. Null if the prompt sets no limit."
+          }
+        },
+        "type": "object",
+        "required": [
+          "promptId",
+          "promptName",
+          "promptVersionId",
+          "number",
+          "connection",
+          "model",
+          "estimatedInputTokens",
+          "estimatedOutputTokens",
+          "outputBasis",
+          "estimatedCostUsd",
+          "highestCostUsd"
+        ],
+        "title": "RunVersionOut"
+      },
+      "RunWarning": {
+        "type": "string",
+        "enum": [
+          "too_few_cases",
+          "cap_below_expected_cost"
+        ],
+        "title": "RunWarning"
       },
       "SignInRequest": {
         "properties": {
@@ -4340,6 +5088,64 @@
           "data"
         ],
         "title": "SuccessResponse[PromptVersionSaved]"
+      },
+      "SuccessResponse_RunOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "status_code": {
+            "type": "integer",
+            "title": "Status Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "$ref": "#/components/schemas/RunOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "status_code",
+          "message",
+          "data"
+        ],
+        "title": "SuccessResponse[RunOut]"
+      },
+      "SuccessResponse_RunPage_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "status_code": {
+            "type": "integer",
+            "title": "Status Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "$ref": "#/components/schemas/RunPage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "status_code",
+          "message",
+          "data"
+        ],
+        "title": "SuccessResponse[RunPage]"
       },
       "SuccessResponse_TestCasePage_": {
         "properties": {

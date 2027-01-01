@@ -2,14 +2,22 @@
 
 import json
 import uuid
+from decimal import Decimal
 
 import pytest
 
-from api.v1.models import Provider, RunStatus
+from api.v1.models import Provider, RunStatus, RunVersion
 from api.v1.services.api_key import api_key_service
 from api.v1.services.connection import connection_service
+from api.v1.services.model_price import model_price_service
 from scripts.export_openapi import render_contract
-from tests.factories import create_project, create_user, create_workspace, sign_in_as
+from tests.factories import (
+    NO_ESTIMATE,
+    create_project,
+    create_user,
+    create_workspace,
+    sign_in_as,
+)
 
 # The only operations that answer someone who isn't signed in.
 PUBLIC = {"getHealth", "signUp", "signIn", "signOut"}
@@ -18,13 +26,16 @@ PUBLIC = {"getHealth", "signUp", "signIn", "signOut"}
 FOR_API_KEYS = {
     "editDataset",
     "createPrompt",
+    "createRun",
     "getProject",
     "getPromptVersion",
+    "getRun",
     "listDatasetVersions",
     "listDatasets",
     "listModels",
     "listPromptVersions",
     "listPrompts",
+    "listRuns",
     "listTestCases",
     "savePromptVersion",
     "uploadDataset",
@@ -61,9 +72,14 @@ PROJECT_OPERATIONS = [
 
 async def _call(client, name: str, ids: dict[str, str], **options):
     method, path = OPERATIONS[name]
-    return await client.request(
-        method, path.format(**ids), **REQUESTS.get(name, {}), **options
-    )
+    request = dict(REQUESTS.get(name, {}))
+    if name == "createRun":
+        request["json"] = {
+            "datasetVersionId": ids["dataset_version_id"],
+            "currentVersionId": ids["prompt_version_id"],
+            "newVersionId": ids["prompt_version_id"],
+        }
+    return await client.request(method, path.format(**ids), **request, **options)
 
 
 def _authorization(key: str) -> dict[str, str]:
@@ -76,18 +92,37 @@ async def real_ids(session) -> dict[str, str]:
     workspace = await create_workspace(session)
     # If access were ever allowed, a finished run's stream would end at once.
     workspace.run.status = RunStatus.COMPLETED
+    session.add(
+        RunVersion(
+            project_id=workspace.project.id,
+            run_id=workspace.run.id,
+            position=1,
+            prompt_version_id=workspace.prompt_version.id,
+            **NO_ESTIMATE,
+        )
+    )
     api_key, _ = await api_key_service.create(session, workspace.project.id, "CI")
     await connection_service.save(
         session, workspace.project.id, "openai", Provider.OPENAI, key="sk-1"
     )
+    await model_price_service.save(
+        session,
+        workspace.project.id,
+        "openai",
+        workspace.prompt_version.model,
+        input_usd_per_million=Decimal(1),
+        output_usd_per_million=Decimal(1),
+    )
     return {
         "api_key_id": str(api_key.id),
         "dataset_id": str(workspace.dataset_version.dataset_id),
+        "dataset_version_id": str(workspace.dataset_version.id),
         "name": "openai",
         "number": "1",
         "price_id": str(uuid.uuid4()),
         "project_id": str(workspace.project.id),
         "prompt_id": str(workspace.prompt_version.prompt_id),
+        "prompt_version_id": str(workspace.prompt_version.id),
         "run_id": str(workspace.run.id),
     }
 

@@ -14,9 +14,11 @@ from api.v1.models import (
     Dataset,
     DatasetVersion,
     HumanRating,
+    OutputBasis,
     Project,
     Prompt,
     PromptVersion,
+    Provider,
     Result,
     Run,
     RunScorer,
@@ -30,6 +32,15 @@ from api.v1.models import (
 )
 from api.v1.models.base import utc_now
 from api.v1.utils.security import hash_token, new_token
+
+# What a run version needs, for tests that don't look at it.
+NO_ESTIMATE = {
+    "provider": Provider.OPENAI,
+    "estimated_input_tokens": 0,
+    "estimated_output_tokens": 0,
+    "output_basis": OutputBasis.GUESS,
+    "estimated_cost_usd": Decimal(0),
+}
 
 
 async def _add[Row: Base](session: AsyncSession, row: Row) -> Row:
@@ -130,13 +141,18 @@ async def create_workspace(session: AsyncSession) -> Workspace:
         Run(
             **owned,
             dataset_version_id=dataset_version.id,
-            tolerance=Decimal("0.05"),
+            spending_cap_usd=Decimal(1),
+            estimated_cost_usd=Decimal(0),
         ),
     )
     run_version = await _add(
         session,
         RunVersion(
-            **owned, run_id=run.id, position=0, prompt_version_id=prompt_version.id
+            **owned,
+            run_id=run.id,
+            position=0,
+            prompt_version_id=prompt_version.id,
+            **NO_ESTIMATE,
         ),
     )
     await _add(

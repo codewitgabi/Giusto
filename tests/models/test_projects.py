@@ -10,7 +10,7 @@ from api.v1.models import Base, Job, Project, Provider, Run, RunVersion, Score
 from api.v1.services.api_key import api_key_service
 from api.v1.services.connection import connection_service
 from api.v1.services.model_price import model_price_service
-from tests.factories import create_workspace
+from tests.factories import NO_ESTIMATE, create_workspace
 
 SHARED_TABLES = {"projects", "users", "user_sessions", "auth_attempts"}
 OWNED_TABLES = [
@@ -36,13 +36,15 @@ async def test_a_run_cannot_use_another_projects_data(session, workspace):
         Run(
             project_id=workspace.project.id,
             dataset_version_id=other.dataset_version.id,
-            tolerance=Decimal(0),
+            spending_cap_usd=Decimal(1),
+            estimated_cost_usd=Decimal(0),
         ),
         RunVersion(
             project_id=workspace.project.id,
             run_id=workspace.run.id,
             position=1,
             prompt_version_id=other.prompt_version.id,
+            **NO_ESTIMATE,
         ),
         Score(
             project_id=workspace.project.id,

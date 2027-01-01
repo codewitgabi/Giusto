@@ -10,6 +10,7 @@ from api.v1.models import (
     ScorerVersion,
     TestCase,
 )
+from tests.factories import NO_ESTIMATE
 
 
 def _result(workspace, **changes) -> Result:
@@ -56,6 +57,7 @@ async def test_a_run_can_compare_a_version_with_itself(session, workspace):
             run_id=workspace.run.id,
             position=1,
             prompt_version_id=workspace.prompt_version.id,
+            **NO_ESTIMATE,
         )
     )
     await session.commit()

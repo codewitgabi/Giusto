@@ -194,6 +194,7 @@ async def test_a_custom_services_models_arent_judged_by_name(client, project):
         {"text": "private {{ }}"},
         {"text": "private {{{question}}"[:-1]},
         {"text": " \n"},
+        {"text": " ".join(f"{{{{v{n}}}}}" for n in range(101))},
         {"model": " "},
         {"connection": "Not A Name"},
         {"settings": {"temperature": 2.1}},

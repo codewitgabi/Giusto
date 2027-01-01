@@ -11,6 +11,7 @@ from api.v1.models.project import Project
 from api.v1.models.prompt import Prompt, PromptVersion
 from api.v1.models.rating import HumanRating
 from api.v1.models.run import (
+    OutputBasis,
     Result,
     Run,
     RunScorer,
@@ -32,6 +33,7 @@ __all__ = [
     "Job",
     "JobStatus",
     "ModelPrice",
+    "OutputBasis",
     "Project",
     "Prompt",
     "PromptVersion",

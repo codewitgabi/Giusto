@@ -12,6 +12,9 @@ PromptName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
 ]
 
+# Setting up a run looks for each of them in every test case.
+MAX_VARIABLES = 100
+
 
 def _check_template(text: str) -> str:
     if not text.strip():
@@ -38,6 +41,8 @@ class PromptMessage(CamelModel):
 
 def _check_messages(messages: list[PromptMessage]) -> list[PromptMessage]:
     check_order([message.role for message in messages])
+    if len(find_variables(message.content for message in messages)) > MAX_VARIABLES:
+        raise ValueError(f"A prompt can have at most {MAX_VARIABLES} variables")
     return messages
 
 
@@ -72,7 +77,7 @@ class PromptContentIn(CamelModel):
             min_length=1,
             max_length=200,
             description="System messages come first. Of the others, the first and the "
-            "last are from the user.",
+            "last are from the user. Together they can have 100 variables.",
         ),
         AfterValidator(_check_messages),
     ]

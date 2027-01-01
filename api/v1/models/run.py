@@ -4,11 +4,13 @@ from decimal import Decimal
 from enum import StrEnum
 
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     DateTime,
     ForeignKeyConstraint,
     Index,
     Numeric,
+    String,
     Text,
     UniqueConstraint,
     text,
@@ -24,9 +26,12 @@ from api.v1.models.base import (
     project_link,
     text_enum,
 )
+from api.v1.models.connection import Provider
 
 # One call can cost far less than a cent, so costs keep nine decimal places.
 USD = Numeric(18, 9)
+# Many long answers at the highest price a project can enter cost over a billion.
+TOTAL_USD = Numeric(24, 9)
 
 
 class RunStatus(StrEnum):
@@ -35,6 +40,13 @@ class RunStatus(StrEnum):
     COMPLETED = "completed"
     FAILED = "failed"
     CANCELLED = "cancelled"
+
+
+class OutputBasis(StrEnum):
+    """Where an estimate takes the length of the answers from."""
+
+    PAST_ANSWERS = "past_answers"
+    GUESS = "guess"
 
 
 class Run(UUIDPrimaryKeyMixin, ProjectMixin, TimestampMixin, Base):
@@ -47,6 +59,7 @@ class Run(UUIDPrimaryKeyMixin, ProjectMixin, TimestampMixin, Base):
         project_link("dataset_version_id", "dataset_versions"),
         CheckConstraint("repeats > 0", name="repeats_positive"),
         CheckConstraint("tolerance >= 0", name="tolerance_not_negative"),
+        CheckConstraint("parallel_calls > 0", name="parallel_calls_positive"),
     )
 
     dataset_version_id: Mapped[uuid.UUID]
@@ -56,16 +69,18 @@ class Run(UUIDPrimaryKeyMixin, ProjectMixin, TimestampMixin, Base):
     repeats: Mapped[int] = mapped_column(default=3)
     # The largest drop in the primary score that's still acceptable, in that
     # score's own units: 0.05 is 5 percentage points of a pass rate.
-    tolerance: Mapped[Decimal] = mapped_column(Numeric(18, 9))
+    tolerance: Mapped[Decimal] = mapped_column(Numeric(18, 9), default=Decimal("0.05"))
+    parallel_calls: Mapped[int] = mapped_column(default=20)
 
-    # Limits the verdict checks. Null means no limit.
-    max_cost_usd: Mapped[Decimal | None] = mapped_column(USD)
-    max_latency_ms: Mapped[int | None]
+    # Limits on the new version that the verdict checks: what an answer costs on
+    # average, and how soon 95% of them arrive. Null means no limit.
+    max_average_cost_usd: Mapped[Decimal | None] = mapped_column(USD)
+    max_p95_latency_ms: Mapped[int | None]
 
     # The run stops when its actual cost reaches the cap.
-    spending_cap_usd: Mapped[Decimal | None] = mapped_column(USD)
-    estimated_cost_usd: Mapped[Decimal | None] = mapped_column(USD)
-    actual_cost_usd: Mapped[Decimal] = mapped_column(USD, default=Decimal(0))
+    spending_cap_usd: Mapped[Decimal] = mapped_column(TOTAL_USD)
+    estimated_cost_usd: Mapped[Decimal] = mapped_column(TOTAL_USD)
+    actual_cost_usd: Mapped[Decimal] = mapped_column(TOTAL_USD, default=Decimal(0))
 
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -90,6 +105,21 @@ class RunVersion(UUIDPrimaryKeyMixin, ProjectMixin, Base):
     # 0 is the current version; the others are compared with it.
     position: Mapped[int]
     prompt_version_id: Mapped[uuid.UUID] = mapped_column(index=True)
+
+    # Where the prompt's connection led when the run was set up. It can change, and
+    # one run must not mix answers from two places.
+    provider: Mapped[Provider] = mapped_column(text_enum(Provider, name="provider"))
+    base_url: Mapped[str | None] = mapped_column(String(500))
+
+    # What was expected of all this version's answers.
+    estimated_input_tokens: Mapped[int] = mapped_column(BigInteger)
+    estimated_output_tokens: Mapped[int] = mapped_column(BigInteger)
+    output_basis: Mapped[OutputBasis] = mapped_column(
+        text_enum(OutputBasis, name="output_basis")
+    )
+    estimated_cost_usd: Mapped[Decimal] = mapped_column(TOTAL_USD)
+    # Null if the prompt doesn't limit its output.
+    highest_cost_usd: Mapped[Decimal | None] = mapped_column(TOTAL_USD)
 
 
 class RunScorer(ProjectMixin, Base):

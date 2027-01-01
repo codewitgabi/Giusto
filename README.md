@@ -180,6 +180,29 @@ the braces themselves. After a real backslash, as in a Windows path, write two:
 messages more closely, so keep inputs you don't trust, such as what customers write, out
 of them.
 
+## Runs
+
+A run compares two prompt versions on a dataset version. Setting one up with
+`POST /api/v1/projects/{project_id}/runs` calls no model, and answers with what the run
+is expected to cost:
+
+```json
+{
+  "datasetVersionId": "...",
+  "currentVersionId": "...",
+  "newVersionId": "...",
+  "repeats": 3,
+  "spendingCapUsd": "2.50"
+}
+```
+
+The length of the answers comes from the prompt version's past ones, or is a guess of
+1,000 tokens each if it has none, so a first estimate can be well off. If something would
+keep the run from working, such as a test case without one of the prompt's variables or
+a model without a price, the answer lists all of it and nothing is saved.
+
+Starting a run isn't possible yet.
+
 ## Trying a model
 
 This makes one real call, which costs a little. It asks for your key, and neither shows
