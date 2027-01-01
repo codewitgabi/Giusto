@@ -3,8 +3,8 @@
 Giusto tests, monitors, and improves AI features, and gives each release a clear
 verdict: **ship**, **don't ship**, or **not enough evidence**.
 
-It's in early development: so far the API has accounts, private projects, and key
-storage, and the Python SDK is an empty package. The [feature map](docs/feature-map.md) lists what's
+It's in early development: so far the API has accounts, private projects, model
+connections, and dataset uploads, and the Python SDK is an empty package. The [feature map](docs/feature-map.md) lists what's
 planned and in what order.
 
 | Path | Contents |
@@ -116,6 +116,35 @@ accepts. For any other model, or if you pay another price, enter your own with
 A model with no price isn't taken to be free: Giusto asks for its price first. The known
 prices come with the `genai-prices` package. To update them, run
 `uv lock --upgrade-package genai-prices`, then `uv sync`.
+
+## Datasets
+
+A dataset holds the test cases that prompts are compared on. Upload one as a CSV or
+JSONL file, in the body of the request:
+
+```bash
+curl "http://localhost:5001/api/v1/projects/$PROJECT/datasets?name=support&format=csv" \
+  -H "Authorization: Bearer $GIUSTO_KEY" --data-binary @cases.csv
+```
+
+In a CSV file, the first row names the columns. `expected` holds the right answer, if
+there is one, and every other column is an input for the prompt:
+
+```
+question,tone,expected
+Where is my order?,friendly,Ask for the order number
+```
+
+In a JSONL file, each line is a case, and its values can be any JSON:
+
+```json
+{"input": {"question": "Where is my order?"}, "expected": "Ask for the order number"}
+```
+
+If some rows are invalid, nothing is saved, and the answer lists them with their lines
+and reasons. Add `&skipInvalid=true` to save the others. A file can have 10 MB and 10,000
+rows. Only its cases are kept, not the file. CSV cells can be separated by commas,
+semicolons, or tabs; if Giusto can't tell which, add `&delimiter=semicolon`, for example.
 
 ## Trying a model
 

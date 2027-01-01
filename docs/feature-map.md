@@ -64,7 +64,7 @@ Python, FastAPI, PostgreSQL, Redis.
 
 ### B4. Datasets
 
-- [ ] **B4.1 Upload** `Alpha`: CSV and JSONL; invalid rows are listed with reasons.
+- [x] **B4.1 Upload** `Alpha`: CSV and JSONL; invalid rows are listed with reasons.
 - [ ] **B4.2 Versions** `Alpha`: never change after creation; runs point to an exact version.
 - [ ] **B4.3 Cases from traces** `Launch`: saves a live trace as a test case.
 - [ ] **B4.4 Generate from examples** `Launch`: new cases modelled on existing ones. *First to be cut if a day slips.*

@@ -1166,6 +1166,139 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/datasets": {
+      "post": {
+        "tags": [
+          "Datasets"
+        ],
+        "summary": "Upload test cases as a new dataset",
+        "description": "Send the file as the request's body.\n\n- **CSV:** the first row names the columns. `expected` holds the right answer,\n  and may be empty or left out. Each other column is an input for the prompt.\n- **JSONL:** each line is `{\"input\": {...}, \"expected\": ...}`, and `expected`\n  may be left out.",
+        "operationId": "uploadDataset",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Name"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CaseFormat"
+            }
+          },
+          {
+            "name": "skipInvalid",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Save the valid rows even if others are invalid.",
+              "default": false,
+              "title": "Skipinvalid"
+            },
+            "description": "Save the valid rows even if others are invalid."
+          },
+          {
+            "name": "delimiter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Delimiter"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What separates the cells of a CSV file. Left out, it's worked out from the first rows.",
+              "title": "Delimiter"
+            },
+            "description": "What separates the cells of a CSV file. Left out, it's worked out from the first rows."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_DatasetUploaded_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidFileResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "description": "The file itself, as UTF-8 text. At most 10 MB and 10,000 rows.",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/runs/{run_id}/progress": {
       "get": {
         "tags": [
@@ -1399,6 +1532,14 @@
         ],
         "title": "ApiKeyOut"
       },
+      "CaseFormat": {
+        "type": "string",
+        "enum": [
+          "csv",
+          "jsonl"
+        ],
+        "title": "CaseFormat"
+      },
       "ConnectionOut": {
         "properties": {
           "name": {
@@ -1480,6 +1621,98 @@
           "provider"
         ],
         "title": "ConnectionSave"
+      },
+      "DatasetOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "createdAt"
+        ],
+        "title": "DatasetOut"
+      },
+      "DatasetUploaded": {
+        "properties": {
+          "dataset": {
+            "$ref": "#/components/schemas/DatasetOut"
+          },
+          "version": {
+            "$ref": "#/components/schemas/DatasetVersionOut"
+          },
+          "invalidRows": {
+            "items": {
+              "$ref": "#/components/schemas/InvalidRowOut"
+            },
+            "type": "array",
+            "title": "Invalidrows"
+          },
+          "invalidCount": {
+            "type": "integer",
+            "title": "Invalidcount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset",
+          "version",
+          "invalidRows",
+          "invalidCount"
+        ],
+        "title": "DatasetUploaded"
+      },
+      "DatasetVersionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "caseCount": {
+            "type": "integer",
+            "title": "Casecount"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "caseCount",
+          "createdAt"
+        ],
+        "title": "DatasetVersionOut"
+      },
+      "Delimiter": {
+        "type": "string",
+        "enum": [
+          "comma",
+          "semicolon",
+          "tab"
+        ],
+        "title": "Delimiter",
+        "description": "What separates the cells of a CSV file."
       },
       "ErrorResponse": {
         "properties": {
@@ -1606,6 +1839,86 @@
           "checks"
         ],
         "title": "HealthReport"
+      },
+      "InvalidFileResponse": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": false,
+            "title": "Success",
+            "default": false
+          },
+          "status_code": {
+            "type": "integer",
+            "title": "Status Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "error": {
+            "type": "string",
+            "title": "Error"
+          },
+          "invalid_rows": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/InvalidRowOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invalid Rows"
+          },
+          "invalid_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invalid Count"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "success",
+          "status_code",
+          "message",
+          "error"
+        ],
+        "title": "InvalidFileResponse",
+        "description": "The error is `invalid_rows`, with the first 100 of them and how many there are,\nor `unreadable_file`, with neither."
+      },
+      "InvalidRowOut": {
+        "properties": {
+          "line": {
+            "type": "integer",
+            "title": "Line"
+          },
+          "problem": {
+            "$ref": "#/components/schemas/RowProblem"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "line",
+          "problem",
+          "message"
+        ],
+        "title": "InvalidRowOut",
+        "description": "A row's line in the file, and what's wrong with it."
       },
       "ModelOut": {
         "properties": {
@@ -1871,6 +2184,20 @@
         "title": "Reasoning",
         "description": "How much a model thinks before it answers. Few models accept every level."
       },
+      "RowProblem": {
+        "type": "string",
+        "enum": [
+          "wrong_column_count",
+          "bad_quotes",
+          "invalid_json",
+          "wrong_shape",
+          "too_long",
+          "no_input",
+          "invalid_value",
+          "duplicate"
+        ],
+        "title": "RowProblem"
+      },
       "RunProgress": {
         "properties": {
           "status": {
@@ -2023,6 +2350,35 @@
           "data"
         ],
         "title": "SuccessResponse[ConnectionOut]"
+      },
+      "SuccessResponse_DatasetUploaded_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "status_code": {
+            "type": "integer",
+            "title": "Status Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DatasetUploaded"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "status_code",
+          "message",
+          "data"
+        ],
+        "title": "SuccessResponse[DatasetUploaded]"
       },
       "SuccessResponse_ModelPriceOut_": {
         "properties": {

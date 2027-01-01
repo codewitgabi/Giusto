@@ -14,7 +14,12 @@ from tests.factories import create_project, create_user, create_workspace, sign_
 PUBLIC = {"getHealth", "signUp", "signIn", "signOut"}
 
 # The only operations that accept the project's API key.
-FOR_API_KEYS = {"getProject", "listModels", "watchRunProgress"}
+FOR_API_KEYS = {"getProject", "listModels", "uploadDataset", "watchRunProgress"}
+
+# What an operation needs to succeed, besides its path.
+REQUESTS = {
+    "uploadDataset": {"params": {"name": "New", "format": "csv"}, "content": "q\nHi"}
+}
 
 # Each operation's name, with its method and path.
 OPERATIONS = {
@@ -30,7 +35,9 @@ PROJECT_OPERATIONS = [
 
 async def _call(client, name: str, ids: dict[str, str], **options):
     method, path = OPERATIONS[name]
-    return await client.request(method, path.format(**ids), **options)
+    return await client.request(
+        method, path.format(**ids), **REQUESTS.get(name, {}), **options
+    )
 
 
 def _authorization(key: str) -> dict[str, str]:
@@ -79,7 +86,10 @@ async def test_an_api_key_works_only_where_listed(client, session, real_ids, nam
 
     response = await _call(client, name, real_ids, headers=_authorization(key))
 
-    assert response.status_code == (200 if name in FOR_API_KEYS else 401)
+    if name in FOR_API_KEYS:
+        assert response.is_success
+    else:
+        assert response.status_code == 401
 
 
 @pytest.mark.parametrize("name", PROJECT_OPERATIONS)
