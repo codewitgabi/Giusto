@@ -1,6 +1,6 @@
 # Giusto feature map
 
-Everything to build, from first commit to the last planned release. Derived from the [PRD](../PRD%20LLM%20evaluation%20tool/PRD%20LLM%20evaluation%20tool.md), which stays the source of truth for scope.
+Everything to build, from first commit to the last planned release.
 
 **Where things live**
 
@@ -22,9 +22,9 @@ Everything to build, from first commit to the last planned release. Derived from
 | `R2` | Improvement |
 | `R3` | Production |
 | `R4` | Security and benchmarks |
-| `Later` | In scope, but the PRD gives no release; ordered by user requests |
+| `Later` | In scope, but not assigned to a release; ordered by user requests |
 
-Items marked † are not stated in the PRD. They are needed to make a stated feature work, or their phase is a proposal.
+Items marked † were added to the original scope. They are needed to make a stated feature work, or their phase is a proposal.
 
 ---
 
@@ -34,8 +34,8 @@ Python, FastAPI, PostgreSQL, Redis.
 
 ### B1. Foundation
 
-- [ ] **B1.1 Service skeleton** `Alpha`: API and worker processes sharing one codebase, with settings, structured logs, and health checks.
-- [ ] **B1.2 Database and migrations** `Alpha`: PostgreSQL schema for the PRD's main records, with immutability enforced for dataset and prompt versions.
+- [x] **B1.1 Service skeleton** `Alpha`: API and worker processes sharing one codebase, with settings, structured logs, and health checks.
+- [ ] **B1.2 Database and migrations** `Alpha`: PostgreSQL schema for the main records, with immutability enforced for dataset and prompt versions.
 - [ ] **B1.3 Job queue** `Alpha`: Redis-backed queue shared by runs and, later, traces. A stopped worker loses and duplicates nothing.
 - [ ] **B1.4 API contract** `Alpha` †: versioned REST API with a published OpenAPI file. The web repo generates its client from it.
 - [ ] **B1.5 Live progress stream** `Alpha`: pushes run progress to the web app and CLI.
@@ -340,13 +340,13 @@ Each has a working assumption, already used above.
 | 4 | There are 30 attack tests, but a verdict needs 50 cases. What do attack tests report? | Step 6 | Pass and fail counts, with no release verdict |
 | 5 | The simulation counts "worse" results, but the verdict rules define only "better". What is "worse"? | Step 3 | The whole interval is below zero |
 | 6 | What happens when an even number of repeats ties on a pass/fail score? | Step 3 | Only odd repeat counts are allowed for pass/fail |
-| 7 | Which use case supplies the sample dataset? (Open in the PRD) | Step 4 | Customer support replies |
+| 7 | Which use case supplies the sample dataset? (Still open) | Step 4 | Customer support replies |
 
-## PRD coverage
+## Scope coverage
 
-Every row of the PRD's feature scope, and where it is built.
+Every feature in the original scope, and where it is built.
 
-| PRD feature | Built in |
+| Feature | Built in |
 | --- | --- |
 | Release verdict | B8.1–B8.8, W4.4–W4.5 |
 | Judge check | B9.1–B9.4, B9.7, W5.1–W5.2 |

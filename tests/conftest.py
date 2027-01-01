@@ -1,9 +1,9 @@
 """
-Fixtures for the integration tests, which run the real app against a real
-PostgreSQL database. Only third parties are ever faked.
+Fixtures for the integration tests, which run the real app against real
+PostgreSQL and Redis databases. Only third parties are ever faked.
 
-``TEST_DATABASE_URL`` names the database. Migrations are applied to it once per
-run, and every table is emptied before each test.
+``TEST_DATABASE_URL`` and ``TEST_REDIS_URL`` name the databases. Migrations are
+applied once per run, and both are emptied before each test.
 """
 
 import asyncio
@@ -22,26 +22,31 @@ from sqlalchemy.engine import make_url
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
 
-def _use_test_database() -> None:
+def _use_test_databases() -> None:
     """
-    Point the app at the test database. This has to happen before any ``api``
+    Point the app at the test databases. This has to happen before any ``api``
     module is imported, because the config is read at import time.
     """
-    url = os.environ.get("TEST_DATABASE_URL") or dotenv_values(ROOT_DIR / ".env").get(
-        "TEST_DATABASE_URL"
-    )
-    if not url:
-        raise RuntimeError("Set TEST_DATABASE_URL in .env to run the tests")
+    settings = {**dotenv_values(ROOT_DIR / ".env"), **os.environ}
+    url = settings.get("TEST_DATABASE_URL")
+    redis_url = settings.get("TEST_REDIS_URL")
+    if not url or not redis_url:
+        raise RuntimeError(
+            "Set TEST_DATABASE_URL and TEST_REDIS_URL in .env to run the tests"
+        )
+    if redis_url == settings.get("REDIS_URL", "redis://localhost:6379/0"):
+        raise RuntimeError("Refusing to empty REDIS_URL: TEST_REDIS_URL must differ")
     name = make_url(url).database or ""
     if "test" not in name.lower():
         raise RuntimeError(
             f"Refusing to empty {name!r}: a test database has 'test' in its name"
         )
     os.environ["DATABASE_URL"] = url
+    os.environ["REDIS_URL"] = redis_url
     os.environ["ENVIRONMENT"] = "test"
 
 
-_use_test_database()
+_use_test_databases()
 
 
 @pytest_asyncio.fixture(scope="session")
@@ -59,10 +64,12 @@ async def app():
 
 
 @pytest_asyncio.fixture(autouse=True)
-async def _empty_tables(app):
+async def _empty_databases(app):
     from api.database import db
+    from api.redis import redis_db
     from api.v1.models import Base
 
+    await redis_db.client.flushdb()
     tables = ", ".join(f'"{table.name}"' for table in Base.metadata.sorted_tables)
     if tables:
         async with db.get_engine().begin() as connection:

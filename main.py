@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.database import db
+from api.redis import redis_db
 from api.v1.middlewares.errors import register_error_handlers
 from api.v1.middlewares.logging import LoggingMiddleware
 from api.v1.routes import v1_router
@@ -18,9 +19,11 @@ setup_logger(config.LOG_LEVEL)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await db.connect()
+    redis_db.open()
     try:
         yield
     finally:
+        await redis_db.close()
         await db.disconnect()
 
 

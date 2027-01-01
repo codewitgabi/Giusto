@@ -1,13 +1,14 @@
 # AGENTS.md
 
 Guidance for AI coding agents working in Giusto. Scope and build order are in
-`docs/feature-map.md`; the PRD it comes from is in `PRD LLM evaluation tool/`.
+`docs/feature-map.md`.
 
 ## Commands
 
 ```bash
 uv sync                                    # install the API and dev dependencies
 uv run python main.py                      # run the API on port 5001
+uv run python worker.py                    # run the background worker
 uv run black .                             # format; `--check` to verify
 uvx ruff check . --select F                # unused and undefined names
 
@@ -19,14 +20,17 @@ uv run pytest tests/health                 # one domain
 cd sdk/python && uv run pytest             # the SDK, which has its own lockfile
 ```
 
-Run one API test suite at a time: each run empties the test database.
+Run one API test suite at a time: each run empties the test
+PostgreSQL and Redis databases.
 
 ## Structure
 
 ```
 main.py             App, lifespan, middleware, routers
+worker.py           Background worker, a separate process with the same code
 api/
   database.py       `db` singleton and the `get_db` session dependency
+  redis.py          `redis_db` singleton
   response.py       success_response(), the envelope for successful responses
   v1/
     routes/         Endpoints by domain, collected in routes/__init__.py
@@ -83,6 +87,8 @@ file, so a changed response is a change to a contract.
 
 ## Conventions
 
+- PostgreSQL is the source of truth. Redis only carries messages, so losing it
+  must never lose data or stop the API from starting.
 - All I/O is async. Don't block in a handler.
 - Datetimes are UTC-aware.
 - Settings come from the `config` singleton in `utils/config.py`. Add new ones to
@@ -93,4 +99,4 @@ file, so a changed response is a change to a contract.
 - Write a docstring where the name and signature don't say enough, and comment
   only what the code can't say, such as a reason or a unit. Use full sentences
   and no section banners (`# ---- name ----`).
-- Tests use a real database. Fake only third parties.
+- Tests use real PostgreSQL and Redis. Fake only third parties.

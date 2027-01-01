@@ -28,6 +28,8 @@ class Config(BaseSettings):
     # Neon's "-pooler" host.
     DATABASE_PGBOUNCER: bool = False
 
+    REDIS_URL: str = "redis://localhost:6379/0"
+
     # Comma-separated origins allowed to call the API from a browser.
     ALLOWED_ORIGINS: str = "http://localhost:3000"
 
