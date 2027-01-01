@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[oc]
+*.egg-info
+build/
+dist/
+.venv/
+
+# Secrets
+.env
+.env.*
+!.env.sample
+
+# Tooling
+.coverage
+.pytest_cache/
+.ruff_cache/
+htmlcov/
+.claude/settings.local.json
+
+# Node (TypeScript SDK)
+node_modules/

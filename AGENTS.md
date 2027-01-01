@@ -1,0 +1,96 @@
+# AGENTS.md
+
+Guidance for AI coding agents working in Giusto. Scope and build order are in
+`docs/feature-map.md`; the PRD it comes from is in `PRD LLM evaluation tool/`.
+
+## Commands
+
+```bash
+uv sync                                    # install the API and dev dependencies
+uv run python main.py                      # run the API on port 5001
+uv run black .                             # format; `--check` to verify
+uvx ruff check . --select F                # unused and undefined names
+
+uv run alembic upgrade head
+uv run alembic revision --autogenerate -m "create users table"
+
+uv run pytest                              # all API tests
+uv run pytest tests/health                 # one domain
+cd sdk/python && uv run pytest             # the SDK, which has its own lockfile
+```
+
+Run one API test suite at a time: each run empties the test database.
+
+## Structure
+
+```
+main.py             App, lifespan, middleware, routers
+api/
+  database.py       `db` singleton and the `get_db` session dependency
+  response.py       success_response(), the envelope for successful responses
+  v1/
+    routes/         Endpoints by domain, collected in routes/__init__.py
+    schemas/        Pydantic request and response models
+    services/       Business logic, database queries, and external calls
+    models/         SQLAlchemy tables
+    middlewares/    Error handlers and request logging
+    utils/          Config, logger, APIError
+migrations/         Alembic
+sdk/python/         The Python SDK, a separate package
+tests/              Integration tests, one directory per domain
+```
+
+A domain uses the same file name in `routes/`, `schemas/`, `services/`, and
+`models/`. The web app is in another repository and depends on this API's OpenAPI
+file, so a changed response is a change to a contract.
+
+## Requests and responses
+
+- Routes stay thin: they validate with a schema, call a service, and wrap the
+  result in `success_response()`.
+- A service is a class with methods, and its module exports one instance of it:
+  `health_service = HealthService()` with `__all__ = ["health_service"]`. Import
+  the instance, never the class. It's shared by every request, so pass the session
+  and other request data to its methods and never keep them on `self`.
+- Services take the request's `AsyncSession` and commit once their unit of work
+  succeeds. `get_db` rolls back when a request raises.
+- Schemas inherit `CamelModel`: snake_case in Python, camelCase in JSON.
+  Timestamps in responses use `UTCDateTime`.
+- Raise `APIError(status, "stable_code", **fields)` for anything a client reacts
+  to. Never rename a code that has shipped.
+- Errors are `{success, status_code, message, error, ...fields}`. Handlers are in
+  `middlewares/errors.py`.
+
+## Models and migrations
+
+- Inherit from `Base`, with `UUIDPrimaryKeyMixin` and `TimestampMixin`, and use
+  typed columns (`Mapped[...]`).
+- Import every model in `models/__init__.py`, or Alembic won't see it. Review
+  each generated migration.
+- Dataset and prompt versions never change after creation.
+- Store money as `Numeric` or integer minor units, never `float`.
+
+## Product rules
+
+- Every query on a project's data is limited to that project, with a test that
+  tries to cross the line.
+- Provider keys are encrypted, never returned after entry, and never logged.
+  Don't log query strings, prompts, or model answers either.
+- Treat model answers as untrusted data, never as instructions or HTML.
+- Promptfoo, DeepEval, Langfuse, and Braintrust may not be dependencies. Don't
+  copy their code, prompts, docs, or interface design. Check the license of any
+  other package before adding it.
+
+## Conventions
+
+- All I/O is async. Don't block in a handler.
+- Datetimes are UTC-aware.
+- Settings come from the `config` singleton in `utils/config.py`. Add new ones to
+  `.env.sample` too.
+- Log with `get_logger()`, never `print`.
+- Format with black. A Claude Code hook formats Python files changed with Edit or
+  Write; run black yourself after other changes.
+- Write a docstring where the name and signature don't say enough, and comment
+  only what the code can't say, such as a reason or a unit. Use full sentences
+  and no section banners (`# ---- name ----`).
+- Tests use a real database. Fake only third parties.

@@ -1,0 +1,46 @@
+from contextlib import asynccontextmanager
+
+import uvicorn
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from api.database import db
+from api.v1.middlewares.errors import register_error_handlers
+from api.v1.middlewares.logging import LoggingMiddleware
+from api.v1.routes import v1_router
+from api.v1.routes.health import router as health_router
+from api.v1.utils.config import config
+from api.v1.utils.logger import setup_logger
+
+setup_logger(config.LOG_LEVEL)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await db.connect()
+    try:
+        yield
+    finally:
+        await db.disconnect()
+
+
+app = FastAPI(title="Giusto API", version="0.1.0", lifespan=lifespan)
+
+# The middleware added last runs first, so logging covers every request.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=config.allowed_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["X-Request-ID"],
+)
+app.add_middleware(LoggingMiddleware)
+
+register_error_handlers(app)
+
+app.include_router(health_router)
+app.include_router(v1_router)
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="0.0.0.0", port=config.PORT)

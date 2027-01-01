@@ -1,0 +1,55 @@
+from typing import Any, Literal
+
+from pydantic import model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Config(BaseSettings):
+    """Settings from the environment, then ``.env``."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        extra="ignore",
+        # A startup error must not print the secrets it was given.
+        hide_input_in_errors=True,
+    )
+
+    ENVIRONMENT: Literal["development", "test", "production"] = "development"
+    PORT: int = 5001
+    LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+    DATABASE_URL: str
+    DATABASE_POOL_SIZE: int = 10
+    DATABASE_MAX_OVERFLOW: int = 10
+    DATABASE_POOL_TIMEOUT_SECONDS: int = 30
+    DATABASE_POOL_RECYCLE_SECONDS: int = 1800
+    DATABASE_ECHO: bool = False
+    # True when DATABASE_URL points at PgBouncer in transaction mode, such as
+    # Neon's "-pooler" host.
+    DATABASE_PGBOUNCER: bool = False
+
+    # Comma-separated origins allowed to call the API from a browser.
+    ALLOWED_ORIGINS: str = "http://localhost:3000"
+
+    @model_validator(mode="before")
+    @classmethod
+    def blank_values_are_unset(cls, data: Any) -> Any:
+        """Let ``KEY=`` in .env mean "use the default"."""
+        if not isinstance(data, dict):
+            return data
+        return {
+            key: value
+            for key, value in data.items()
+            if not (isinstance(value, str) and not value.strip())
+        }
+
+    @property
+    def allowed_origins(self) -> list[str]:
+        return [
+            origin.strip().rstrip("/")
+            for origin in self.ALLOWED_ORIGINS.split(",")
+            if origin.strip()
+        ]
+
+
+config = Config()
