@@ -10,6 +10,7 @@ uv sync                                    # install the API and dev dependencie
 uv run python main.py                      # run the API on port 5001
 uv run python worker.py                    # run the background worker
 uv run black .                             # format; `--check` to verify
+uv run python -m scripts.export_openapi     # update openapi.json
 uvx ruff check . --select F                # unused and undefined names
 
 uv run alembic upgrade head
@@ -31,7 +32,8 @@ worker.py           Background worker, a separate process with the same code
 api/
   database.py       `db` singleton, `AppSession`, and the `get_db` dependency
   redis.py          `redis_db` singleton
-  response.py       success_response(), the envelope for successful responses
+  response.py       The success and error envelopes
+  openapi.py        Names for the contract's operations
   v1/
     routes/         Endpoints by domain, collected in routes/__init__.py
     schemas/        Pydantic request and response models
@@ -41,17 +43,25 @@ api/
     utils/          Config, logger, APIError
 migrations/         Alembic
 sdk/python/         The Python SDK, a separate package
+openapi.json        The API's contract, generated from the code
+scripts/            Commands for developers
 tests/              Integration tests, one directory per domain
 ```
 
 A domain uses the same file name in `routes/`, `schemas/`, `services/`, and
-`models/`. The web app is in another repository and depends on this API's OpenAPI
-file, so a changed response is a change to a contract.
+`models/`.
+
+The web app, in another repository, generates its client from `openapi.json`.
+Run `uv run python -m scripts.export_openapi` after changing a route or schema; a
+test fails until you do. Treat a removed or renamed field, route, or route function
+as a breaking change.
 
 ## Requests and responses
 
 - Routes stay thin: they validate with a schema, call a service, and wrap the
-  result in `success_response()`.
+  result in `success_response()`. Annotate the return type, such as
+  `-> SuccessResponse[DatasetOut]`, or the contract won't describe it.
+  The status code comes from the route's decorator.
 - A service is a class with methods, and its module exports one instance of it:
   `health_service = HealthService()` with `__all__ = ["health_service"]`. Import
   the instance, never the class. It's shared by every request, so pass the session

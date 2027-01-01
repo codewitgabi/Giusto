@@ -12,6 +12,7 @@ planned and in what order.
 | `api/`, `main.py` | The API: FastAPI, async SQLAlchemy 2, PostgreSQL |
 | `worker.py` | The background worker, which shares the API's code |
 | `migrations/` | Alembic migrations |
+| `openapi.json` | The API's contract, for generating clients |
 | `sdk/python/` | The Python SDK, a separate package |
 | `tests/` | The API's integration tests |
 

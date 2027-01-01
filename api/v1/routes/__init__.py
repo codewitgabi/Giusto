@@ -1,3 +1,5 @@
 from fastapi import APIRouter
 
-v1_router = APIRouter(prefix="/api/v1")
+from api.response import ENVELOPE_OPTIONS
+
+v1_router = APIRouter(prefix="/api/v1", **ENVELOPE_OPTIONS)

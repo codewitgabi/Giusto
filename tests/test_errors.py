@@ -7,7 +7,9 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from api.database import db
+from api.response import ErrorResponse, ValidationErrorResponse
 from api.v1.middlewares.errors import register_error_handlers
+from api.v1.schemas.common import CamelModel
 from api.v1.utils.exceptions import APIError
 
 router = APIRouter()
@@ -16,6 +18,15 @@ router = APIRouter()
 @router.get("/api-error")
 async def raise_api_error():
     raise APIError(409, "spending_cap_reached", spent="4.10")
+
+
+class Limit(CamelModel):
+    max_cost: int
+
+
+@router.get("/api-error/extras")
+async def raise_api_error_with_extras():
+    raise APIError(409, "over_limit", limit=Limit(max_cost=5), success=True)
 
 
 @router.get("/crash")
@@ -85,6 +96,22 @@ async def test_api_error_carries_its_code_and_fields(failing_client):
         "error": "spending_cap_reached",
         "spent": "4.10",
     }
+
+
+async def test_extra_fields_are_camel_case_and_cannot_claim_success(failing_client):
+    response = await failing_client.get("/api-error/extras")
+
+    assert response.status_code == 409
+    assert response.json()["limit"] == {"maxCost": 5}
+    assert response.json()["success"] is False
+
+
+async def test_errors_match_the_shape_in_the_contract(failing_client):
+    plain = await failing_client.get("/api-error")
+    invalid = await failing_client.get("/validated", params={"limit": "many"})
+
+    ErrorResponse.model_validate(plain.json())
+    ValidationErrorResponse.model_validate(invalid.json())
 
 
 async def test_validation_error_names_the_field(failing_client):

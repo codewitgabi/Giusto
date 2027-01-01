@@ -4,7 +4,7 @@ from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
-from fastapi.exceptions import RequestValidationError
+from fastapi.exceptions import RequestValidationError, ResponseValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import (
     DBAPIError,
@@ -16,6 +16,7 @@ from sqlalchemy.exc import (
 )
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from api.response import FieldError
 from api.v1.utils.exceptions import APIError
 from api.v1.utils.logger import get_logger
 
@@ -31,6 +32,8 @@ PG_SERIALIZATION_FAILURE = "40001"
 PG_DEADLOCK_DETECTED = "40P01"
 PG_QUERY_CANCELED = "57014"
 PG_DATA_EXCEPTION_CLASS = "22"
+
+UNEXPECTED_MESSAGE = "Something went wrong. Try again later."
 
 # The code for errors that don't set their own.
 _DEFAULT_ERROR_CODES = {
@@ -64,6 +67,7 @@ def _error_response(
     headers: dict[str, str] | None = None,
     **fields: Any,
 ) -> JSONResponse:
+    """Build the envelope that ``ErrorResponse`` describes."""
     return JSONResponse(
         status_code=status_code,
         content=jsonable_encoder(
@@ -114,22 +118,40 @@ async def validation_error_handler(
 ) -> JSONResponse:
     """Answer 422 with each invalid field's name, message, and error type."""
     errors = [
-        {
-            "field": ".".join(
+        FieldError(
+            field=".".join(
                 str(part)
                 for part in error["loc"]
                 if part not in ("body", "query", "path")
             )
             or "body",
-            "message": error["msg"],
-            "type": error["type"],
-        }
+            message=error["msg"],
+            type=error["type"],
+        ).model_dump()
         for error in exc.errors()
     ]
     logger.warning(
         "Validation error", extra={**_request_details(request), "errors": errors}
     )
     return _error_response(422, "Validation error", errors=errors)
+
+
+async def response_error_handler(
+    request: Request, exc: ResponseValidationError
+) -> JSONResponse:
+    """Handle a route whose data doesn't match the schema it declares."""
+    # The error's own text holds the data, which can be a prompt or an answer.
+    logger.error(
+        "Response doesn't match its schema",
+        extra={
+            **_request_details(request),
+            "errors": [
+                {"field": ".".join(map(str, error["loc"])), "type": error["type"]}
+                for error in exc.errors()
+            ],
+        },
+    )
+    return _error_response(500, UNEXPECTED_MESSAGE)
 
 
 async def integrity_error_handler(
@@ -192,7 +214,7 @@ async def no_result_handler(request: Request, exc: NoResultFound) -> JSONRespons
 async def unexpected_error_handler(request: Request, exc: Exception) -> JSONResponse:
     """Log the traceback and tell the client nothing about it."""
     logger.error("Unexpected error", extra=_request_details(request), exc_info=exc)
-    return _error_response(500, "Something went wrong. Try again later.")
+    return _error_response(500, UNEXPECTED_MESSAGE)
 
 
 def register_error_handlers(app: FastAPI) -> None:
@@ -202,6 +224,7 @@ def register_error_handlers(app: FastAPI) -> None:
     """
     app.add_exception_handler(StarletteHTTPException, http_error_handler)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
+    app.add_exception_handler(ResponseValidationError, response_error_handler)
     app.add_exception_handler(IntegrityError, integrity_error_handler)
     app.add_exception_handler(InterfaceError, connection_error_handler)
     app.add_exception_handler(PoolTimeoutError, connection_error_handler)

@@ -23,7 +23,7 @@ async def test_health_is_degraded_without_a_worker(client):
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "degraded"
-    assert body["checks"]["worker"] == {"status": "error"}
+    assert body["checks"]["worker"] == {"status": "error", "latencyMs": None}
     assert body["checks"]["redis"]["status"] == "ok"
 
 
@@ -45,7 +45,7 @@ async def test_health_is_degraded_without_redis(client, unreachable_redis, monke
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "degraded"
-    assert body["checks"]["redis"] == {"status": "error"}
+    assert body["checks"]["redis"] == {"status": "error", "latencyMs": None}
     assert body["checks"]["database"]["status"] == "ok"
 
 
@@ -59,5 +59,8 @@ async def test_health_is_down_without_leaking_the_reason(client, monkeypatch):
 
     assert response.status_code == 503
     assert response.json()["status"] == "down"
-    assert response.json()["checks"]["database"] == {"status": "error"}
+    assert response.json()["checks"]["database"] == {
+        "status": "error",
+        "latencyMs": None,
+    }
     assert "db.internal" not in response.text

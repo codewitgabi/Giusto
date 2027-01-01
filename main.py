@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.database import db
+from api.openapi import operation_id
 from api.redis import redis_db
 from api.v1.middlewares.errors import register_error_handlers
 from api.v1.middlewares.logging import LoggingMiddleware
@@ -27,7 +28,12 @@ async def lifespan(app: FastAPI):
         await db.disconnect()
 
 
-app = FastAPI(title="Giusto API", version="0.1.0", lifespan=lifespan)
+app = FastAPI(
+    title="Giusto API",
+    version="0.1.0",
+    lifespan=lifespan,
+    generate_unique_id_function=operation_id,
+)
 
 # The middleware added last runs first, so logging covers every request.
 app.add_middleware(

@@ -27,6 +27,10 @@ class CamelModel(BaseModel):
         alias_generator=to_camel,
         populate_by_name=True,
         from_attributes=True,
+        # Errors are logged, and the input can be a prompt or a model answer.
+        hide_input_in_errors=True,
+        # Responses always include fields that have a default, so say so.
+        json_schema_serialization_defaults_required=True,
     )
 
     def to_data(self) -> dict[str, Any]:
