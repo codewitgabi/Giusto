@@ -22,6 +22,8 @@ from api.v1.utils.logger import get_logger
 logger = get_logger("errors")
 
 # https://www.postgresql.org/docs/current/errcodes-appendix.html
+# Raised by our own triggers when something tries to change a saved version.
+PG_RESTRICT_VIOLATION = "23001"
 PG_NOT_NULL_VIOLATION = "23502"
 PG_FOREIGN_KEY_VIOLATION = "23503"
 PG_UNIQUE_VIOLATION = "23505"
@@ -145,6 +147,8 @@ async def integrity_error_handler(
     )
     if sqlstate == PG_UNIQUE_VIOLATION:
         return _error_response(409, "This record already exists")
+    if sqlstate == PG_RESTRICT_VIOLATION:
+        return _error_response(409, "A saved version can't be changed")
     if sqlstate == PG_FOREIGN_KEY_VIOLATION:
         return _error_response(409, "A linked record is missing or still in use")
     if sqlstate == PG_NOT_NULL_VIOLATION:

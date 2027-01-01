@@ -1,5 +1,35 @@
 """Every model is imported here so Alembic can see its table."""
 
 from api.v1.models.base import Base
+from api.v1.models.dataset import Dataset, DatasetVersion, TestCase
+from api.v1.models.project import Project
+from api.v1.models.prompt import Prompt, PromptVersion
+from api.v1.models.rating import HumanRating
+from api.v1.models.run import (
+    Result,
+    Run,
+    RunScorer,
+    RunStatus,
+    RunVersion,
+    Score,
+)
+from api.v1.models.scorer import Scorer, ScorerVersion
 
-__all__ = ["Base"]
+__all__ = [
+    "Base",
+    "Dataset",
+    "DatasetVersion",
+    "HumanRating",
+    "Project",
+    "Prompt",
+    "PromptVersion",
+    "Result",
+    "Run",
+    "RunScorer",
+    "RunStatus",
+    "RunVersion",
+    "Score",
+    "Scorer",
+    "ScorerVersion",
+    "TestCase",
+]

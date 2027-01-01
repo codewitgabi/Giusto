@@ -71,7 +71,17 @@ file, so a changed response is a change to a contract.
   typed columns (`Mapped[...]`).
 - Import every model in `models/__init__.py`, or Alembic won't see it. Review
   each generated migration.
-- Dataset and prompt versions never change after creation.
+- Every table except `projects` uses `ProjectMixin`. Link tables with
+  `project_link()`, which makes the database refuse links between projects.
+- Dataset, prompt, and scorer versions never change after creation. Triggers
+  enforce it: add a dataset version and its cases in one transaction, and save an
+  edit as a new version. Give any new version table the same trigger.
+- Alembic doesn't detect triggers or changed check constraints, so write those
+  into the migration by hand.
+- Give a JSONB column `JSONB(none_as_null=True)`. Otherwise `None` is saved as a
+  JSON null, which NOT NULL accepts.
+- There are no ORM relationships, so flush a parent row before adding its
+  children.
 - Store money as `Numeric` or integer minor units, never `float`.
 
 ## Product rules

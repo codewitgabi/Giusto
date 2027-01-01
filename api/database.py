@@ -72,6 +72,8 @@ class PostgresDB:
             pool_recycle=config.DATABASE_POOL_RECYCLE_SECONDS,
             pool_pre_ping=True,
             echo=config.DATABASE_ECHO,
+            # Errors are logged, and the values can be prompts or model answers.
+            hide_parameters=True,
         )
         self._session_factory = async_sessionmaker(
             bind=self._engine, expire_on_commit=False, autoflush=False

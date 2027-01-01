@@ -16,7 +16,6 @@ from alembic.config import Config as AlembicConfig
 from asgi_lifespan import LifespanManager
 from dotenv import dotenv_values
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import text
 from sqlalchemy.engine import make_url
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -70,12 +69,12 @@ async def _empty_databases(app):
     from api.v1.models import Base
 
     await redis_db.client.flushdb()
-    tables = ", ".join(f'"{table.name}"' for table in Base.metadata.sorted_tables)
-    if tables:
-        async with db.get_engine().begin() as connection:
-            await connection.execute(
-                text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE")
-            )
+    # Deleting the projects deletes the rows they own, and is far quicker than
+    # truncating every table.
+    async with db.get_engine().begin() as connection:
+        for table in reversed(Base.metadata.sorted_tables):
+            if "project_id" not in table.c:
+                await connection.execute(table.delete())
 
 
 @pytest_asyncio.fixture

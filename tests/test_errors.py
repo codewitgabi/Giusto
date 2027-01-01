@@ -31,16 +31,17 @@ async def validated(limit: int):
 @router.get("/sql/{case}")
 async def run_sql(case: str):
     statements = {
-        "duplicate": "INSERT INTO t VALUES (1), (1)",
-        "null": "INSERT INTO t VALUES (NULL)",
-        "bad-value": "SELECT 1 / 0",
-        "timeout": "SET LOCAL statement_timeout = 50; SELECT pg_sleep(2)",
+        "duplicate": ["INSERT INTO t VALUES (1), (1)"],
+        "null": ["INSERT INTO t VALUES (NULL)"],
+        "bad-value": ["SELECT 1 / 0"],
+        "timeout": ["SET LOCAL statement_timeout = 50", "SELECT pg_sleep(2)"],
+        "frozen": ["DO $$ BEGIN RAISE USING ERRCODE = 'restrict_violation'; END $$"],
     }
     async with db.session() as session:
         await session.execute(
             text("CREATE TEMP TABLE t (id int PRIMARY KEY) ON COMMIT DROP")
         )
-        for statement in statements[case].split(";"):
+        for statement in statements[case]:
             await session.execute(text(statement))
 
 
@@ -105,7 +106,13 @@ async def test_unexpected_error_hides_its_detail(failing_client):
 
 @pytest.mark.parametrize(
     ("case", "status_code"),
-    [("duplicate", 409), ("null", 400), ("bad-value", 400), ("timeout", 504)],
+    [
+        ("duplicate", 409),
+        ("null", 400),
+        ("bad-value", 400),
+        ("timeout", 504),
+        ("frozen", 409),
+    ],
 )
 async def test_database_errors_map_to_a_status(failing_client, case, status_code):
     response = await failing_client.get(f"/sql/{case}")

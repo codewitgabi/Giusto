@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, MetaData
+from sqlalchemy import DateTime, ForeignKey, ForeignKeyConstraint, MetaData
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 # Deterministic constraint names so Alembic autogenerate produces stable,
@@ -33,12 +33,43 @@ class UUIDPrimaryKeyMixin:
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
 
 
-class TimestampMixin:
-    """Adds UTC-aware ``created_at`` / ``updated_at`` columns."""
+class ProjectMixin:
+    """
+    Adds the project a row belongs to. Every table except ``projects`` has it,
+    so any query can be limited to one project.
+    """
+
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+
+
+def project_link(
+    column: str, table: str, *, ondelete: str | None = None
+) -> ForeignKeyConstraint:
+    """
+    Return a foreign key to another table that also compares the projects, so
+    the database refuses a link from one project's row to another's. The linked
+    table needs a unique constraint on ``(id, project_id)``.
+    """
+    return ForeignKeyConstraint(
+        [column, "project_id"],
+        [f"{table}.id", f"{table}.project_id"],
+        ondelete=ondelete,
+    )
+
+
+class CreatedAtMixin:
+    """Adds a UTC-aware ``created_at`` column, for rows that never change."""
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
     )
+
+
+class TimestampMixin(CreatedAtMixin):
+    """Adds UTC-aware ``created_at`` / ``updated_at`` columns."""
+
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
     )
