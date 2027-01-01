@@ -4,7 +4,7 @@ Giusto tests, monitors, and improves AI features, and gives each release a clear
 verdict: **ship**, **don't ship**, or **not enough evidence**.
 
 It's in early development: so far the API has accounts, private projects, model
-connections, and dataset uploads, and the Python SDK is an empty package. The [feature map](docs/feature-map.md) lists what's
+connections, and datasets, and the Python SDK is an empty package. The [feature map](docs/feature-map.md) lists what's
 planned and in what order.
 
 | Path | Contents |
@@ -145,6 +145,16 @@ If some rows are invalid, nothing is saved, and the answer lists them with their
 and reasons. Add `&skipInvalid=true` to save the others. A file can have 10 MB and 10,000
 rows. Only its cases are kept, not the file. CSV cells can be separated by commas,
 semicolons, or tabs; if Giusto can't tell which, add `&delimiter=semicolon`, for example.
+
+A saved version of a dataset never changes, so a run can always be repeated on the same
+cases. Each of these saves the next version:
+
+- `POST .../datasets/{dataset_id}/versions` replaces all the cases with another file's.
+- `POST .../datasets/{dataset_id}/edits` adds, changes, or removes a few. It names the
+  version it's based on, and is refused if there's a newer one.
+
+A dataset can't be deleted once a run has used it, because the run's results need its
+cases.
 
 ## Trying a model
 

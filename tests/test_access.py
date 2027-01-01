@@ -14,11 +14,23 @@ from tests.factories import create_project, create_user, create_workspace, sign_
 PUBLIC = {"getHealth", "signUp", "signIn", "signOut"}
 
 # The only operations that accept the project's API key.
-FOR_API_KEYS = {"getProject", "listModels", "uploadDataset", "watchRunProgress"}
+FOR_API_KEYS = {
+    "editDataset",
+    "getProject",
+    "listDatasetVersions",
+    "listDatasets",
+    "listModels",
+    "listTestCases",
+    "uploadDataset",
+    "uploadDatasetVersion",
+    "watchRunProgress",
+}
 
 # What an operation needs to succeed, besides its path.
 REQUESTS = {
-    "uploadDataset": {"params": {"name": "New", "format": "csv"}, "content": "q\nHi"}
+    "editDataset": {"json": {"baseVersion": 1, "add": [{"input": {"q": "Hi"}}]}},
+    "uploadDataset": {"params": {"name": "New", "format": "csv"}, "content": "q\nHi"},
+    "uploadDatasetVersion": {"params": {"format": "csv"}, "content": "q\nHi"},
 }
 
 # Each operation's name, with its method and path.
@@ -53,7 +65,9 @@ async def real_ids(session) -> dict[str, str]:
     api_key, _ = await api_key_service.create(session, workspace.project.id, "CI")
     return {
         "api_key_id": str(api_key.id),
+        "dataset_id": str(workspace.dataset_version.dataset_id),
         "name": "openai",
+        "number": "1",
         "price_id": str(uuid.uuid4()),
         "project_id": str(workspace.project.id),
         "run_id": str(workspace.run.id),

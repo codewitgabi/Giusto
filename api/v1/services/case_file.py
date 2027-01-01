@@ -1,11 +1,13 @@
 """Reads test cases from an uploaded file, and says what's wrong with the rest."""
 
 import csv
+import hashlib
 import io
 import json
 import math
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from decimal import Decimal
 from enum import StrEnum
 from itertools import islice
 from typing import Any
@@ -16,6 +18,9 @@ MAX_CASES = 10_000
 MAX_LINE_LENGTH = 1_000_000
 # Counts the names of fields too.
 MAX_VALUES = 500_000
+# Of a version's cases as JSON. It's more than a file may have because each case
+# repeats the names of the columns.
+MAX_SAVED_BYTES = 30_000_000
 # How many invalid rows are described. The rest are only counted.
 MAX_LISTED = 100
 # Deeper values could fail later, in PostgreSQL or Python.
@@ -80,7 +85,9 @@ class UnreadableFile(Exception):
     """A problem with the whole file, in words for the person who sent it."""
 
 
-class _BadRow(Exception):
+class InvalidCase(Exception):
+    """Its text never repeats the case."""
+
     def __init__(self, problem: RowProblem, message: str) -> None:
         super().__init__(message)
         self.problem = problem
@@ -107,23 +114,28 @@ def read_cases(
     else:
         rows = _jsonl_rows(text)
     file = CaseFile()
-    value_count = 0
-    first_lines: dict[str, int] = {}
+    value_count = size = 0
+    first_lines: dict[bytes, int] = {}
     for count, (line, row) in enumerate(rows, start=1):
         if count > MAX_CASES:
             raise UnreadableFile(f"The file has more than {MAX_CASES:,} rows")
         try:
-            if isinstance(row, _BadRow):
+            if isinstance(row, InvalidCase):
                 raise row
-            value_count += _check(row)
+            value_count += check_case(row)
             if value_count > MAX_VALUES:
                 raise UnreadableFile(f"The file has more than {MAX_VALUES:,} values")
-            # Written out, because Python takes 1, 1.0 and true to be equal.
-            content = json.dumps([row.input, row.expected], sort_keys=True)
-            first = first_lines.setdefault(content, line)
+            content = as_json(row)
+            size += len(content)
+            if size > MAX_SAVED_BYTES:
+                raise UnreadableFile(
+                    "The cases are too large together. The names of the columns count "
+                    "for each row"
+                )
+            first = first_lines.setdefault(fingerprint(content), line)
             if first != line:
-                raise _BadRow(RowProblem.DUPLICATE, f"The same as line {first}")
-        except _BadRow as bad:
+                raise InvalidCase(RowProblem.DUPLICATE, f"The same as line {first}")
+        except InvalidCase as bad:
             file.invalid_count += 1
             if len(file.invalid_rows) < MAX_LISTED:
                 file.invalid_rows.append(InvalidRow(line, bad.problem, str(bad)))
@@ -144,7 +156,7 @@ def _csv_lines(text: str) -> Iterator[str]:
         yield line
 
 
-def _csv_rows(text: str, delimiter: str) -> Iterator[tuple[int, Case | _BadRow]]:
+def _csv_rows(text: str, delimiter: str) -> Iterator[tuple[int, Case | InvalidCase]]:
     reader = csv.reader(_csv_lines(text), delimiter=delimiter, strict=True)
     try:
         names = _column_names(next(reader, []))
@@ -162,7 +174,7 @@ def _csv_rows(text: str, delimiter: str) -> Iterator[tuple[int, Case | _BadRow]]
                 raise UnreadableFile(
                     f"A quote that opens on line {line} isn't closed properly"
                 ) from None
-            yield line, _BadRow(
+            yield line, InvalidCase(
                 RowProblem.BAD_QUOTES,
                 "A quote is misplaced. Write a quote inside a quoted cell twice",
             )
@@ -172,7 +184,7 @@ def _csv_rows(text: str, delimiter: str) -> Iterator[tuple[int, Case | _BadRow]]
         if not any(cell.strip() for cell in cells):
             continue
         if len(cells) != len(names):
-            yield line, _BadRow(
+            yield line, InvalidCase(
                 RowProblem.WRONG_COLUMN_COUNT,
                 f"It has {len(cells)} columns, and the first row has {len(names)}",
             )
@@ -223,20 +235,20 @@ def _column_names(cells: list[str]) -> list[str]:
     return names
 
 
-def _jsonl_rows(text: str) -> Iterator[tuple[int, Case | _BadRow]]:
+def _jsonl_rows(text: str) -> Iterator[tuple[int, Case | InvalidCase]]:
     # Not ``splitlines()``, which also splits at characters JSON allows in text.
     for line, content in enumerate(io.StringIO(text, newline="\n"), start=1):
         if not content.strip():
             continue
         if len(content) > MAX_LINE_LENGTH:
-            yield line, _BadRow(
+            yield line, InvalidCase(
                 RowProblem.TOO_LONG,
                 f"It has more than {MAX_LINE_LENGTH:,} characters",
             )
             continue
         try:
             yield line, _json_case(content)
-        except _BadRow as bad:
+        except InvalidCase as bad:
             yield line, bad
 
 
@@ -244,13 +256,13 @@ def _json_case(content: str) -> Case:
     try:
         row = json.loads(content, object_pairs_hook=_object)
     except (ValueError, RecursionError):
-        raise _BadRow(RowProblem.INVALID_JSON, "It isn't valid JSON") from None
+        raise InvalidCase(RowProblem.INVALID_JSON, "It isn't valid JSON") from None
     if not isinstance(row, dict) or not isinstance(row.get("input"), dict):
-        raise _BadRow(
+        raise InvalidCase(
             RowProblem.WRONG_SHAPE, 'Write it as {"input": {...}, "expected": ...}'
         )
     if row.keys() - {"input", EXPECTED}:
-        raise _BadRow(
+        raise InvalidCase(
             RowProblem.WRONG_SHAPE, "It can only have the fields `input` and `expected`"
         )
     return Case(row["input"], row.get(EXPECTED))
@@ -260,11 +272,40 @@ def _object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     values = dict(pairs)
     if len(values) != len(pairs):
         # Python would keep only the last one.
-        raise _BadRow(RowProblem.INVALID_JSON, "It has the same field twice")
+        raise InvalidCase(RowProblem.INVALID_JSON, "It has the same field twice")
     return values
 
 
-def _check(case: Case) -> int:
+def as_json(case: Case) -> bytes:
+    """
+    Return a checked case as JSON, which is the same before and after it's saved.
+    Comparing the values wouldn't do, as Python takes 1, 1.0 and true to be equal.
+    """
+    content = [_as_saved(case.input), _as_saved(case.expected)]
+    return json.dumps(content, sort_keys=True, ensure_ascii=False).encode()
+
+
+def fingerprint(content: bytes) -> bytes:
+    """Stands for a case's JSON when looking for copies, and takes less memory."""
+    return hashlib.sha256(content).digest()
+
+
+def _as_saved(value: Any) -> Any:
+    """Write numbers as PostgreSQL gives them back: 1e16 in full, and -0.0 as 0.0."""
+    if isinstance(value, dict):
+        return {name: _as_saved(part) for name, part in value.items()}
+    if isinstance(value, list):
+        return [_as_saved(part) for part in value]
+    if isinstance(value, float):
+        if value == 0:
+            return 0.0
+        # Python writes these with an exponent.
+        if abs(value) >= 1e16:
+            return int(Decimal(repr(value)))
+    return value
+
+
+def check_case(case: Case) -> int:
     """
     Refuse a case with nothing to ask, or that the database can't hold. Returns how
     many values it has.
@@ -273,9 +314,9 @@ def _check(case: Case) -> int:
         value is None or (isinstance(value, str) and not value.strip())
         for value in case.input.values()
     ):
-        raise _BadRow(RowProblem.NO_INPUT, "Its input is empty")
+        raise InvalidCase(RowProblem.NO_INPUT, "Its input is empty")
     if not all(name.strip() for name in case.input):
-        raise _BadRow(RowProblem.WRONG_SHAPE, "A field of its input has no name")
+        raise InvalidCase(RowProblem.WRONG_SHAPE, "A field of its input has no name")
 
     count = 0
     # Each holds the values left at one level, so none are copied.
@@ -294,13 +335,15 @@ def _check(case: Case) -> int:
         elif isinstance(value, str):
             # The second kind is half of a character, which JSON can write.
             if "\0" in value or any("\ud800" <= c <= "\udfff" for c in value):
-                raise _BadRow(
+                raise InvalidCase(
                     RowProblem.INVALID_VALUE, "It has a character that can't be saved"
                 )
         elif isinstance(value, float) and not math.isfinite(value):
-            raise _BadRow(
+            raise InvalidCase(
                 RowProblem.INVALID_VALUE, "It has a number that can't be saved"
             )
         if len(levels) > MAX_DEPTH:
-            raise _BadRow(RowProblem.INVALID_VALUE, "Its values are nested too deeply")
+            raise InvalidCase(
+                RowProblem.INVALID_VALUE, "Its values are nested too deeply"
+            )
     return count

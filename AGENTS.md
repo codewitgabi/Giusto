@@ -74,6 +74,8 @@ as a breaking change.
   In responses, timestamps use `UTCDateTime` and money uses `Money`.
 - Raise `APIError(status, "stable_code", **fields)` for anything a client reacts
   to. Never rename a code that has shipped.
+- A request can have 2 MB. A route that reads a larger one itself sets
+  `request.state.has_own_body_limit` and stops at a limit of its own.
 - Errors are `{success, status_code, message, error, ...fields}`. Handlers are in
   `middlewares/errors.py`.
 

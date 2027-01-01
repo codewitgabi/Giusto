@@ -8,6 +8,7 @@ from api.database import db
 from api.openapi import correct_stream_errors, operation_id
 from api.redis import redis_db
 from api.v1.dependencies import check_origin
+from api.v1.middlewares.body_limit import BodyLimitMiddleware
 from api.v1.middlewares.errors import register_error_handlers
 from api.v1.middlewares.logging import LoggingMiddleware
 from api.v1.routes import v1_router
@@ -39,6 +40,7 @@ app = FastAPI(
 )
 
 # The middleware added last runs first, so logging covers every request.
+app.add_middleware(BodyLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=config.allowed_origins,

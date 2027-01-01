@@ -5,20 +5,12 @@ import tracemalloc
 import pytest
 from sqlalchemy import func, select
 
-from api.v1.models import Dataset, Project, TestCase
+from api.v1.models import Dataset, TestCase
 from api.v1.services import case_file
 from scripts.export_openapi import render_contract
 from tests.factories import create_project, sign_in_as
 
 CSV = "question,tone,expected\nWhere is it?,kind,Ask for the number\nHi,kind,\n"
-
-
-@pytest.fixture
-async def project(client, session) -> Project:
-    """A project whose owner is signed in."""
-    created = await create_project(session)
-    await sign_in_as(client, session, created.owner_id)
-    return created
 
 
 async def _upload(client, project, content, format="csv", name="support", **params):
@@ -342,6 +334,14 @@ def test_a_file_of_tiny_values_cant_fill_the_memory(content, format):
     finally:
         tracemalloc.stop()
     assert peak < 200_000_000
+
+
+async def test_a_long_column_name_cant_fill_the_database(client, session, project):
+    """It's repeated in every case."""
+    content = "q" * 900_000 + "\n" + "".join(f"{n}\n" for n in range(9000))
+    response = await _upload(client, project, content)
+    assert response.json()["error"] == "unreadable_file"
+    assert await _cases(session) == []
 
 
 def test_the_contract_doesnt_promise_rows_for_every_invalid_file():
