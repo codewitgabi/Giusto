@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 
-from api.v1.models import Base, Project, Run, RunVersion, Score
+from api.v1.models import Base, Job, Project, Run, RunVersion, Score
 from tests.factories import create_workspace
 
 OWNED_TABLES = [
@@ -54,6 +54,8 @@ async def test_a_run_cannot_use_another_projects_data(session, workspace):
 
 async def test_deleting_a_project_deletes_only_its_rows(session, workspace):
     other = await create_workspace(session)
+    for project in (workspace.project, other.project):
+        session.add(Job(project_id=project.id, kind="test.nothing", payload={}))
     await session.commit()
 
     await session.execute(delete(Project).where(Project.id == workspace.project.id))

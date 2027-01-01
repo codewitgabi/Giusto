@@ -28,7 +28,15 @@ class Config(BaseSettings):
     # Neon's "-pooler" host.
     DATABASE_PGBOUNCER: bool = False
 
-    REDIS_URL: str = "redis://localhost:6379/0"
+    REDIS_URL: str = "redis://127.0.0.1:6379/0"
+
+    # Jobs one worker runs at the same time. A busy worker can open twice as many
+    # database connections, plus a few.
+    WORKER_CONCURRENCY: int = 20
+    # How long a job stays with a worker that has stopped responding.
+    JOB_LEASE_SECONDS: int = 30
+    # How long a worker that's shutting down waits for its jobs to finish.
+    WORKER_SHUTDOWN_SECONDS: int = 20
 
     # Comma-separated origins allowed to call the API from a browser.
     ALLOWED_ORIGINS: str = "http://localhost:3000"

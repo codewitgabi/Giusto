@@ -1,5 +1,5 @@
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 
 from sqlalchemy import text
@@ -53,21 +53,55 @@ def connect_args() -> dict[str, Any]:
     }
 
 
+class AppSession(AsyncSession):
+    """
+    A session that can run callbacks once its changes are saved, such as
+    telling a worker about a new job. They're dropped if the changes are.
+
+    Only ``commit()`` runs them, not ``async with session.begin()``. A callback
+    must handle its own errors, because by then the commit has succeeded.
+    """
+
+    _CALLBACKS = "after_commit"
+
+    def after_commit(self, callback: Callable[[], Awaitable[None]]) -> None:
+        """Run a callback after the next commit, once however often it's added."""
+        self.info.setdefault(self._CALLBACKS, {})[callback] = None
+
+    async def commit(self) -> None:
+        await super().commit()
+        for callback in self.info.pop(self._CALLBACKS, {}):
+            await callback()
+
+    async def rollback(self) -> None:
+        self.info.pop(self._CALLBACKS, None)
+        await super().rollback()
+
+    async def close(self) -> None:
+        self.info.pop(self._CALLBACKS, None)
+        await super().close()
+
+
 class PostgresDB:
     """Owns the engine, its connection pool, and the session factory."""
 
     def __init__(self) -> None:
         self._engine: AsyncEngine | None = None
-        self._session_factory: async_sessionmaker[AsyncSession] | None = None
+        self._session_factory: async_sessionmaker[AppSession] | None = None
 
-    async def connect(self) -> None:
+    async def connect(
+        self,
+        *,
+        pool_size: int = config.DATABASE_POOL_SIZE,
+        max_overflow: int = config.DATABASE_MAX_OVERFLOW,
+    ) -> None:
         """Open the pool, and fail at startup if the server can't be reached."""
         url = database_url()
         self._engine = create_async_engine(
             url,
             connect_args=connect_args(),
-            pool_size=config.DATABASE_POOL_SIZE,
-            max_overflow=config.DATABASE_MAX_OVERFLOW,
+            pool_size=pool_size,
+            max_overflow=max_overflow,
             pool_timeout=config.DATABASE_POOL_TIMEOUT_SECONDS,
             pool_recycle=config.DATABASE_POOL_RECYCLE_SECONDS,
             pool_pre_ping=True,
@@ -76,7 +110,10 @@ class PostgresDB:
             hide_parameters=True,
         )
         self._session_factory = async_sessionmaker(
-            bind=self._engine, expire_on_commit=False, autoflush=False
+            bind=self._engine,
+            class_=AppSession,
+            expire_on_commit=False,
+            autoflush=False,
         )
         try:
             async with self._engine.connect() as connection:
@@ -101,7 +138,7 @@ class PostgresDB:
             raise RuntimeError("Call `await db.connect()` before using the database")
         return self._engine
 
-    def session(self) -> AsyncSession:
+    def session(self) -> AppSession:
         """Return a new session, to use as an async context manager."""
         if self._session_factory is None:
             raise RuntimeError("Call `await db.connect()` before using the database")
@@ -111,7 +148,7 @@ class PostgresDB:
 db = PostgresDB()
 
 
-async def get_db() -> AsyncIterator[AsyncSession]:
+async def get_db() -> AsyncIterator[AppSession]:
     """
     Yield a session for one request, rolled back if the request raises.
     Services commit when their unit of work succeeds.

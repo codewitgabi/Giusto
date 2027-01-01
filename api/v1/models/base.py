@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
+from enum import StrEnum
 
-from sqlalchemy import DateTime, ForeignKey, ForeignKeyConstraint, MetaData
+from sqlalchemy import DateTime, Enum, ForeignKey, ForeignKeyConstraint, MetaData
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 # Deterministic constraint names so Alembic autogenerate produces stable,
@@ -56,6 +57,18 @@ def project_link(
         [column, "project_id"],
         [f"{table}.id", f"{table}.project_id"],
         ondelete=ondelete,
+    )
+
+
+def text_enum(enum: type[StrEnum], *, name: str) -> Enum:
+    """Return a column type that saves an enum's values as checked text."""
+    return Enum(
+        enum,
+        name=name,
+        native_enum=False,
+        create_constraint=True,
+        length=20,
+        values_callable=lambda members: [member.value for member in members],
     )
 
 

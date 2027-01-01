@@ -16,9 +16,19 @@ from alembic.config import Config as AlembicConfig
 from asgi_lifespan import LifespanManager
 from dotenv import dotenv_values
 from httpx import ASGITransport, AsyncClient
+from redis.asyncio.connection import parse_url
 from sqlalchemy.engine import make_url
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
+
+
+def redis_database(url: str) -> tuple[str, int, int]:
+    """Return what a Redis URL points at, however its address is written."""
+    parts = parse_url(url)
+    host = parts.get("host", "localhost")
+    if host in ("localhost", "::1"):
+        host = "127.0.0.1"
+    return host, parts.get("port", 6379), parts.get("db", 0)
 
 
 def _use_test_databases() -> None:
@@ -33,7 +43,8 @@ def _use_test_databases() -> None:
         raise RuntimeError(
             "Set TEST_DATABASE_URL and TEST_REDIS_URL in .env to run the tests"
         )
-    if redis_url == settings.get("REDIS_URL", "redis://localhost:6379/0"):
+    development_url = settings.get("REDIS_URL") or "redis://127.0.0.1:6379/0"
+    if redis_database(redis_url) == redis_database(development_url):
         raise RuntimeError("Refusing to empty REDIS_URL: TEST_REDIS_URL must differ")
     name = make_url(url).database or ""
     if "test" not in name.lower():

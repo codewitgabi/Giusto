@@ -6,7 +6,6 @@ from enum import StrEnum
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
-    Enum,
     ForeignKeyConstraint,
     Index,
     Numeric,
@@ -23,6 +22,7 @@ from api.v1.models.base import (
     TimestampMixin,
     UUIDPrimaryKeyMixin,
     project_link,
+    text_enum,
 )
 
 # One call can cost far less than a cent, so costs keep nine decimal places.
@@ -51,15 +51,7 @@ class Run(UUIDPrimaryKeyMixin, ProjectMixin, TimestampMixin, Base):
 
     dataset_version_id: Mapped[uuid.UUID]
     status: Mapped[RunStatus] = mapped_column(
-        Enum(
-            RunStatus,
-            name="status",
-            native_enum=False,
-            create_constraint=True,
-            length=20,
-            values_callable=lambda statuses: [status.value for status in statuses],
-        ),
-        default=RunStatus.PENDING,
+        text_enum(RunStatus, name="status"), default=RunStatus.PENDING
     )
     repeats: Mapped[int] = mapped_column(default=3)
     # The largest drop in the primary score that's still acceptable, in that

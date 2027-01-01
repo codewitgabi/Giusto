@@ -2,6 +2,7 @@
 
 from api.v1.models.base import Base
 from api.v1.models.dataset import Dataset, DatasetVersion, TestCase
+from api.v1.models.job import Job, JobStatus
 from api.v1.models.project import Project
 from api.v1.models.prompt import Prompt, PromptVersion
 from api.v1.models.rating import HumanRating
@@ -20,6 +21,8 @@ __all__ = [
     "Dataset",
     "DatasetVersion",
     "HumanRating",
+    "Job",
+    "JobStatus",
     "Project",
     "Prompt",
     "PromptVersion",

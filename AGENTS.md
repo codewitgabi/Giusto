@@ -29,7 +29,7 @@ PostgreSQL and Redis databases.
 main.py             App, lifespan, middleware, routers
 worker.py           Background worker, a separate process with the same code
 api/
-  database.py       `db` singleton and the `get_db` session dependency
+  database.py       `db` singleton, `AppSession`, and the `get_db` dependency
   redis.py          `redis_db` singleton
   response.py       success_response(), the envelope for successful responses
   v1/
@@ -56,7 +56,7 @@ file, so a changed response is a change to a contract.
   `health_service = HealthService()` with `__all__ = ["health_service"]`. Import
   the instance, never the class. It's shared by every request, so pass the session
   and other request data to its methods and never keep them on `self`.
-- Services take the request's `AsyncSession` and commit once their unit of work
+- Services take the request's `AppSession` and commit once their unit of work
   succeeds. `get_db` rolls back when a request raises.
 - Schemas inherit `CamelModel`: snake_case in Python, camelCase in JSON.
   Timestamps in responses use `UTCDateTime`.
@@ -99,6 +99,10 @@ file, so a changed response is a change to a contract.
 
 - PostgreSQL is the source of truth. Redis only carries messages, so losing it
   must never lose data or stop the API from starting.
+- Work that a request doesn't wait for is a job: call `job_service.enqueue()`
+  before the commit, and register its function with `@job_service.handler(kind)`
+  in a module that `worker.py` imports. A job can run twice, so make handlers safe
+  to repeat. Raise `PermanentJobError` when a retry can't help.
 - All I/O is async. Don't block in a handler.
 - Datetimes are UTC-aware.
 - Settings come from the `config` singleton in `utils/config.py`. Add new ones to
