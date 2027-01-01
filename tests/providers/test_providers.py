@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from api.v1.models import Provider
 from api.v1.services.providers import (
+    Access,
     ErrorCode,
     Message,
     ModelCall,
@@ -25,16 +26,19 @@ from api.v1.services.providers.service import ProviderService
 from tests.conftest import ROOT_DIR
 
 KEY = "sk-test-77b1"
+CUSTOM_ADDRESS = "https://models.example.com/v1"
 PROMPT = "a private prompt"
 MODELS = {
     Provider.OPENAI: "gpt-6-luna",
     Provider.GEMINI: "gemini-3.8-flash",
     Provider.ANTHROPIC: "claude-opus-5-6",
+    Provider.CUSTOM: "a-new-model",
 }
 ADDRESSES = {
     Provider.OPENAI: "https://api.openai.com/v1/responses",
     Provider.GEMINI: "https://generativelanguage.googleapis.com/v1beta/interactions",
     Provider.ANTHROPIC: "https://api.anthropic.com/v1/messages",
+    Provider.CUSTOM: f"{CUSTOM_ADDRESS}/chat/completions",
 }
 each_provider = pytest.mark.parametrize("provider", list(Provider))
 
@@ -113,6 +117,30 @@ def _anthropic(**changes) -> dict:
     }
 
 
+def _custom(**changes) -> dict:
+    return {
+        "id": "c",
+        "object": "chat.completion",
+        "created": 1,
+        "model": "exact-version",
+        "choices": [
+            {
+                "index": 0,
+                "finish_reason": "stop",
+                "message": {"role": "assistant", "content": "hi"},
+            }
+        ],
+        "usage": {
+            "prompt_tokens": 100,
+            "completion_tokens": 50,
+            "total_tokens": 150,
+            "prompt_tokens_details": {"cached_tokens": 40, "cache_write_tokens": 10},
+            "completion_tokens_details": {"reasoning_tokens": 30},
+        },
+        **changes,
+    }
+
+
 def _streamed(answer: dict) -> str:
     """An answer from Anthropic as it's sent when it may be long."""
     usage = answer["usage"]
@@ -158,6 +186,7 @@ ANSWERS = {
     Provider.OPENAI: _openai,
     Provider.GEMINI: _gemini,
     Provider.ANTHROPIC: _anthropic,
+    Provider.CUSTOM: _custom,
 }
 
 
@@ -168,6 +197,9 @@ class FakeProviders(ProviderService):
         super().__init__()
         self.requests: list[httpx2.Request] = []
         self.reply = None
+
+    def _custom_transport(self):
+        return self._transport()
 
     def _transport(self):
         async def handle(request: httpx2.Request) -> httpx2.Response:
@@ -206,26 +238,33 @@ async def providers():
     await fake.close()
 
 
-def _call(provider: Provider, model: str | None = None, **settings) -> ModelCall:
-    return ModelCall(
-        provider=provider,
+def _access(provider: Provider, key: str | None = KEY) -> Access:
+    address = CUSTOM_ADDRESS if provider is Provider.CUSTOM else None
+    return Access(provider, key, address)
+
+
+def _call(
+    provider: Provider, model: str | None = None, **settings
+) -> tuple[ModelCall, Access]:
+    call = ModelCall(
         model=model or MODELS[provider],
         messages=[Message(role="user", content=PROMPT)],
         settings=ModelSettings(**settings),
         timeout_seconds=40,
     )
+    return call, _access(provider)
 
 
-async def _error(providers, call: ModelCall) -> ProviderError:
+async def _error(providers, call: tuple[ModelCall, Access]) -> ProviderError:
     with pytest.raises(ProviderError) as caught:
-        await providers.call(call, KEY)
+        await providers.call(*call)
     return caught.value
 
 
 @each_provider
 async def test_every_provider_answers_in_the_same_shape(providers, provider):
     providers.answer(ANSWERS[provider]())
-    answer = await providers.call(_call(provider), KEY)
+    answer = await providers.call(*_call(provider))
     assert answer.text == "hi"
     assert answer.stop_reason is StopReason.FINISHED
     assert answer.model == "exact-version"
@@ -243,7 +282,6 @@ async def test_every_provider_answers_in_the_same_shape(providers, provider):
 async def test_the_conversation_is_sent_in_order(providers, provider):
     providers.answer(ANSWERS[provider]())
     call = ModelCall(
-        provider=provider,
         model=MODELS[provider],
         messages=[
             {"role": "system", "content": "part-0"},
@@ -253,7 +291,7 @@ async def test_the_conversation_is_sent_in_order(providers, provider):
             {"role": "user", "content": "part-4"},
         ],
     )
-    await providers.call(call, KEY)
+    await providers.call(call, _access(provider))
     sent = providers.sent
     # Some providers take the system messages apart from the conversation.
     system = json.dumps(sent.get("system") or sent.get("system_instruction") or "")
@@ -285,7 +323,7 @@ async def test_calls_go_to_the_provider_whatever_the_environment_says(
     monkeypatch.setenv("GOOGLE_GENAI_USE_VERTEXAI", "true")
     monkeypatch.setenv("GOOGLE_GENAI_USE_ENTERPRISE", "true")
     providers.answer(ANSWERS[provider]())
-    await providers.call(_call(provider), KEY)
+    await providers.call(*_call(provider))
     request = providers.requests[-1]
     assert str(request.url) == ADDRESSES[provider]
     headers = str(request.headers.raw)
@@ -296,14 +334,49 @@ async def test_calls_go_to_the_provider_whatever_the_environment_says(
 @pytest.mark.parametrize("provider", [Provider.OPENAI, Provider.GEMINI])
 async def test_providers_are_asked_not_to_store_calls(providers, provider):
     providers.answer(ANSWERS[provider]())
-    await providers.call(_call(provider), KEY)
+    await providers.call(*_call(provider))
     assert providers.sent["store"] is False
+
+
+def _custom_says(text: str, finish_reason: str | None = "stop") -> dict:
+    message = {"role": "assistant", "content": text}
+    choice = {"index": 0, "finish_reason": finish_reason, "message": message}
+    return _custom(choices=[choice])
+
+
+@pytest.mark.parametrize(
+    "said, text",
+    [
+        ("Use the <think>x</think> tag", "Use the <think>x</think> tag"),
+        ("<think>plan</think>\n\nDone", "Done"),
+        ("<think>plan</think>Use <think>", "Use <think>"),
+        # It was cut off before it answered.
+        ("\n<think>plan", ""),
+        ("  Spaces stay ", "  Spaces stay "),
+    ],
+)
+async def test_only_reasoning_is_taken_out_of_a_custom_answer(providers, said, text):
+    providers.answer(_custom_says(said))
+    assert (await providers.call(*_call(Provider.CUSTOM))).text == text
+
+
+async def test_a_custom_answer_may_not_say_why_it_stopped(providers):
+    providers.answer(_custom_says("perhaps cut", finish_reason=None))
+    answer = await providers.call(*_call(Provider.CUSTOM))
+    assert answer.stop_reason is StopReason.UNKNOWN
+
+
+async def test_a_service_without_a_key_is_sent_none(providers):
+    providers.answer(_custom())
+    call, _ = _call(Provider.CUSTOM)
+    await providers.call(call, _access(Provider.CUSTOM, key=None))
+    assert "authorization" not in providers.requests[-1].headers
 
 
 @each_provider
 async def test_the_time_limit_reaches_the_connection(providers, provider):
     providers.answer(ANSWERS[provider]())
-    await providers.call(_call(provider), KEY)
+    await providers.call(*_call(provider))
     assert providers.requests[-1].extensions["timeout"]["read"] == 40
 
 
@@ -318,6 +391,13 @@ async def test_the_time_limit_reaches_the_connection(providers, provider):
         (Provider.ANTHROPIC, "claude-opus-5-6", {"reasoning": "max"}),
         (Provider.ANTHROPIC, "claude-haiku-5-5", {"reasoning": "none"}),
         (Provider.ANTHROPIC, "claude-sonnet-5-5", {"reasoning": "none"}),
+        # Only the service knows what its models accept, so all of it is sent.
+        (Provider.CUSTOM, "any-model", {"temperature": 0.3, "top_p": 0.5}),
+        (Provider.CUSTOM, "openai/gpt-5", {"temperature": 0.3, "reasoning": "low"}),
+        (Provider.CUSTOM, "o3", {"temperature": 0.3}),
+        (Provider.CUSTOM, "any-model", {"reasoning": "low"}),
+        (Provider.CUSTOM, "any-model", {"reasoning": "max"}),
+        (Provider.CUSTOM, "any-model", {"reasoning": "none"}),
         # These don't think unless asked to.
         (Provider.ANTHROPIC, "claude-sonnet-4-6", {"reasoning": "none"}),
         (Provider.ANTHROPIC, "claude-haiku-4-5", {"reasoning": "none"}),
@@ -327,7 +407,7 @@ async def test_the_time_limit_reaches_the_connection(providers, provider):
 )
 async def test_a_supported_setting_is_sent(providers, provider, model, settings):
     providers.answer(ANSWERS[provider]())
-    await providers.call(_call(provider, model, max_output_tokens=60, **settings), KEY)
+    await providers.call(*_call(provider, model, max_output_tokens=60, **settings))
     assert len(providers.requests) == 1
 
 
@@ -410,7 +490,7 @@ async def test_an_answer_says_why_it_stopped_and_what_it_used(
     providers, provider, changes, reason
 ):
     providers.answer(ANSWERS[provider](**changes))
-    answer = await providers.call(_call(provider), KEY)
+    answer = await providers.call(*_call(provider))
     assert answer.stop_reason is reason
     assert len(providers.requests) == 1
     assert answer.tokens.output == 50
@@ -419,7 +499,7 @@ async def test_an_answer_says_why_it_stopped_and_what_it_used(
 @pytest.mark.parametrize("provider", [Provider.OPENAI, Provider.GEMINI])
 async def test_missing_token_counts_are_unknown_and_not_zero(providers, provider):
     providers.answer(ANSWERS[provider](usage=None))
-    assert (await providers.call(_call(provider), KEY)).tokens is None
+    assert (await providers.call(*_call(provider))).tokens is None
 
 
 @each_provider
@@ -511,8 +591,9 @@ async def test_a_redirect_isnt_followed(providers, provider):
 async def test_cookies_dont_link_one_persons_calls_to_anothers(providers, provider):
     cookie = {"Set-Cookie": "visitor=first; Path=/"}
     providers.reply = (200, ANSWERS[provider](), cookie)
-    await providers.call(_call(provider, max_output_tokens=60), "first-key")
-    await providers.call(_call(provider, max_output_tokens=60), "second-key")
+    call, _ = _call(provider, max_output_tokens=60)
+    await providers.call(call, _access(provider, "first-key"))
+    await providers.call(call, _access(provider, "second-key"))
     headers = str(providers.requests[-1].headers.raw)
     assert "visitor" not in headers
     assert "first-key" not in headers
@@ -546,8 +627,9 @@ async def test_a_slow_provider_times_out(providers, provider):
         await asyncio.sleep(30)
 
     providers.reply = wait
-    call = _call(provider).model_copy(update={"timeout_seconds": 0.2})
-    assert (await _error(providers, call)).code is ErrorCode.TIMED_OUT
+    call, access = _call(provider)
+    call = call.model_copy(update={"timeout_seconds": 0.2})
+    assert (await _error(providers, (call, access))).code is ErrorCode.TIMED_OUT
 
 
 @each_provider
@@ -586,7 +668,7 @@ async def test_calls_at_the_same_time_dont_mix_up_their_settings(providers):
     ]
     refused = [_call(Provider.OPENAI, temperature=0.5) for _ in range(10)]
     results = await asyncio.gather(
-        *(providers.call(call, KEY) for pair in zip(fine, refused) for call in pair),
+        *(providers.call(*call) for pair in zip(fine, refused) for call in pair),
         return_exceptions=True,
     )
     assert all(result.text == "hi" for result in results[::2])
@@ -609,12 +691,11 @@ async def test_calls_at_the_same_time_dont_mix_up_their_settings(providers):
         {"messages": [{"role": "user", "content": ""}]},
         {"settings": {"temprature": 0.3}},
         {"settings": {"temperature": 3}},
-        {"provider": "nobody"},
+        {"model": ""},
     ],
 )
 def test_a_call_that_makes_no_sense_is_refused(changes):
     valid = {
-        "provider": "openai",
         "model": "m",
         "messages": [{"role": "user", "content": "hi"}],
     }

@@ -11,10 +11,12 @@ import base64
 import os
 from pathlib import Path
 
+import pytest
 import pytest_asyncio
 from alembic import command
 from alembic.config import Config as AlembicConfig
 from asgi_lifespan import LifespanManager
+import httpx2
 from dotenv import dotenv_values
 from httpx import ASGITransport, AsyncClient
 from redis.asyncio.connection import parse_url
@@ -58,6 +60,7 @@ def _use_test_databases() -> None:
     os.environ["REDIS_URL"] = redis_url
     os.environ["ENVIRONMENT"] = "test"
     os.environ["ALLOW_SIGN_UP"] = "false"
+    os.environ["ALLOW_PRIVATE_ADDRESSES"] = "false"
     os.environ["ENCRYPTION_KEYS"] = base64.b64encode(bytes(32)).decode()
     os.environ["SESSION_COOKIE_SECURE"] = "true"
     os.environ["ALLOWED_ORIGINS"] = WEB_APP
@@ -93,6 +96,26 @@ async def _empty_databases(app):
         for table in reversed(Base.metadata.sorted_tables):
             if "project_id" not in table.c:
                 await connection.execute(table.delete())
+
+
+@pytest.fixture(autouse=True)
+def provider_replies(monkeypatch) -> dict[str, httpx2.Response]:
+    """
+    Stands in for every model provider, so no test ever calls a real one. Set a
+    reply by host. Without one, the provider accepts the key.
+    """
+    from api.v1.services.providers.service import ProviderService
+
+    replies = {}
+
+    def reply(request: httpx2.Request) -> httpx2.Response:
+        return replies.get(request.url.host) or httpx2.Response(200, json={})
+
+    for name in ("_transport", "_custom_transport"):
+        monkeypatch.setattr(
+            ProviderService, name, lambda self: httpx2.MockTransport(reply)
+        )
+    return replies
 
 
 @pytest_asyncio.fixture

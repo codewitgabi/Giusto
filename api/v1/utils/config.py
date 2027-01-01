@@ -49,6 +49,10 @@ class Config(BaseSettings):
     # keys. Each is 32 random bytes in base64. The first encrypts, all decrypt.
     ENCRYPTION_KEYS: SecretStr = SecretStr("")
 
+    # Lets custom connections reach private networks and use plain HTTP, as a model on
+    # your own machine needs. Anyone with an account could then reach them too.
+    ALLOW_PRIVATE_ADDRESSES: bool = False
+
     # Comma-separated addresses of the proxies in front of the API. Only they are
     # trusted to say who a visitor is, which limiting sign-ins depends on.
     FORWARDED_ALLOW_IPS: str = "127.0.0.1,::1"

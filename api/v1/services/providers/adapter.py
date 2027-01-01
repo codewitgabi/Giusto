@@ -21,6 +21,8 @@ from pydantic_ai.messages import (
 from pydantic_ai.models import Model
 
 from api.v1.models import Provider
+from api.v1.services.providers.access import BASE_URLS, Access
+from api.v1.services.providers.network import AddressNotAllowed
 from api.v1.services.providers.shapes import (
     Answer,
     ErrorCode,
@@ -40,9 +42,7 @@ logger = get_logger("providers")
 class _Connector:
     """How to reach a provider, and where its requests hold each setting."""
 
-    build: Callable[[str, str, httpx2.AsyncClient], Model]
-    # The header that holds the key, and what comes before the key in it.
-    key_header: tuple[str, str]
+    build: Callable[[str, Access, httpx2.AsyncClient], Model]
     places: dict[str, str]
     # Gives the library's own settings for a call.
     options: Callable[[Model, ModelSettings], dict[str, Any]]
@@ -56,19 +56,19 @@ class _Connector:
 # environment and send people's keys there.
 
 
-def _build_openai(model: str, key: str, http: httpx2.AsyncClient) -> Model:
+def _build_openai(model: str, access: Access, http: httpx2.AsyncClient) -> Model:
     from pydantic_ai.models.openai import OpenAIResponsesModel
     from pydantic_ai.providers.openai import OpenAIProvider
 
     return OpenAIResponsesModel(
         model,
         provider=OpenAIProvider(
-            base_url="https://api.openai.com/v1", api_key=key, http_client=http
+            base_url=BASE_URLS[access.provider], api_key=access.key, http_client=http
         ),
     )
 
 
-def _build_gemini(model: str, key: str, http: httpx2.AsyncClient) -> Model:
+def _build_gemini(model: str, access: Access, http: httpx2.AsyncClient) -> Model:
     from google.genai.types import HttpRetryOptions
     from pydantic_ai.models.google_interactions import GoogleInteractionsModel
     from pydantic_ai.providers.google import GoogleProvider
@@ -82,28 +82,65 @@ def _build_gemini(model: str, key: str, http: httpx2.AsyncClient) -> Model:
     return OneRequestModel(
         model,
         provider=GoogleProvider(
-            base_url="https://generativelanguage.googleapis.com",
-            api_key=key,
+            base_url=BASE_URLS[access.provider],
+            api_key=access.key,
             http_client=http,
             retry_options=HttpRetryOptions(attempts=1),
         ),
     )
 
 
-def _build_anthropic(model: str, key: str, http: httpx2.AsyncClient) -> Model:
+def _build_anthropic(model: str, access: Access, http: httpx2.AsyncClient) -> Model:
     from pydantic_ai.models.anthropic import AnthropicModel
     from pydantic_ai.providers.anthropic import AnthropicProvider
 
     return AnthropicModel(
         model,
         provider=AnthropicProvider(
-            base_url="https://api.anthropic.com", api_key=key, http_client=http
+            base_url=BASE_URLS[access.provider], api_key=access.key, http_client=http
+        ),
+    )
+
+
+def _build_custom(model: str, access: Access, http: httpx2.AsyncClient) -> Model:
+    from pydantic_ai.models.openai import OpenAIChatModel
+    from pydantic_ai.profiles import DEFAULT_PROFILE
+    from pydantic_ai.profiles.openai import OpenAIModelProfile
+    from pydantic_ai.providers.openai_compatible import OpenAICompatibleProvider
+
+    return OpenAIChatModel(
+        model,
+        provider=OpenAICompatibleProvider(
+            "custom",
+            base_url=access.base_url,
+            # The library needs a key, but this one is never sent.
+            api_key=access.key or "none",
+            http_client=http,
+        ),
+        # Instead of what the library guesses from the model's name, as only the
+        # service knows what its models accept.
+        profile=lambda guess: OpenAIModelProfile(
+            **{
+                **DEFAULT_PROFILE,
+                # Many services know only the older "max_tokens".
+                "openai_chat_supports_max_completion_tokens": False,
+                # Tags that never appear, so the library leaves the answer as it is.
+                "thinking_tags": ("\0think", "\0/think"),
+            }
         ),
     )
 
 
 def _openai_options(model: Model, settings: ModelSettings) -> dict[str, Any]:
     return {"max_retries": 0, "openai_store": False}
+
+
+def _custom_options(model: Model, settings: ModelSettings) -> dict[str, Any]:
+    options: dict[str, Any] = {"max_retries": 0}
+    if settings.reasoning is not None:
+        # Sent as it is, because only the service knows what its models accept.
+        options["openai_reasoning_effort"] = settings.reasoning.value
+    return options
 
 
 def _gemini_options(model: Model, settings: ModelSettings) -> dict[str, Any]:
@@ -135,7 +172,6 @@ def _anthropic_options(model: Model, settings: ModelSettings) -> dict[str, Any]:
 _CONNECTORS = {
     Provider.OPENAI: _Connector(
         build=_build_openai,
-        key_header=("authorization", "Bearer "),
         places={
             "max_output_tokens": "max_output_tokens",
             "temperature": "temperature",
@@ -146,7 +182,6 @@ _CONNECTORS = {
     ),
     Provider.GEMINI: _Connector(
         build=_build_gemini,
-        key_header=("x-goog-api-key", ""),
         places={
             "max_output_tokens": "generation_config.max_output_tokens",
             "temperature": "generation_config.temperature",
@@ -157,7 +192,6 @@ _CONNECTORS = {
     ),
     Provider.ANTHROPIC: _Connector(
         build=_build_anthropic,
-        key_header=("authorization", "Bearer "),
         places={
             "max_output_tokens": "max_tokens",
             "temperature": "temperature",
@@ -167,6 +201,16 @@ _CONNECTORS = {
         options=_anthropic_options,
         # Without tools, as here, there's nothing to think between.
         no_reasoning=("thinking.type", {"disabled", "between_tools"}),
+    ),
+    Provider.CUSTOM: _Connector(
+        build=_build_custom,
+        places={
+            "max_output_tokens": "max_tokens",
+            "temperature": "temperature",
+            "top_p": "top_p",
+            "reasoning": "reasoning_effort",
+        },
+        options=_custom_options,
     ),
 }
 
@@ -199,8 +243,8 @@ class _Check:
 
     # A place and the values allowed there, for each setting.
     expected: dict[str, tuple[str, set[Any]]]
-    key_header: str
-    key: str = field(repr=False)
+    # None if the service needs no key.
+    key_header: tuple[str, str] | None = field(repr=False)
     sent: bool = False
     # Of the response, as the library doesn't always pass it on.
     status: int | None = None
@@ -226,8 +270,17 @@ _check: ContextVar[_Check] = ContextVar("provider_request_check")
 class Adapter:
     """Makes calls through the library, over connections kept open between them."""
 
-    def __init__(self, transport: httpx2.AsyncBaseTransport | None) -> None:
-        self._http = httpx2.AsyncClient(
+    def __init__(
+        self,
+        transport: httpx2.AsyncBaseTransport | None,
+        custom_transport: httpx2.AsyncBaseTransport,
+    ) -> None:
+        self._http = self._client(transport)
+        self._custom_http = self._client(custom_transport)
+
+    @staticmethod
+    def _client(transport: httpx2.AsyncBaseTransport | None) -> httpx2.AsyncClient:
+        return httpx2.AsyncClient(
             transport=transport,
             # Each call sets its own.
             timeout=None,
@@ -236,18 +289,20 @@ class Adapter:
             event_hooks={"request": [_check_request], "response": [_note_status]},
         )
 
-    async def call(self, call: ModelCall, key: str) -> Answer:
-        connector = _CONNECTORS[call.provider]
-        name, prefix = connector.key_header
+    async def call(self, call: ModelCall, access: Access) -> Answer:
+        connector = _CONNECTORS[access.provider]
+        custom = access.provider is Provider.CUSTOM
         check = _Check(
             expected=_expected(call.settings, connector),
-            key_header=name,
-            key=f"{prefix}{key}",
+            key_header=access.header(),
         )
         try:
             # In a thread, because importing and loading certificates take a while.
             model = await asyncio.to_thread(
-                connector.build, call.model, key, self._http
+                connector.build,
+                call.model,
+                access,
+                self._custom_http if custom else self._http,
             )
             _check.set(check)
             started = time.perf_counter()
@@ -265,10 +320,11 @@ class Adapter:
         except Exception as error:
             # Without "from None", a log of this error would include the provider's.
             raise _error(error, check) from None
-        return _answer(response, latency_ms)
+        return _answer(response, latency_ms, custom=custom)
 
     async def close(self) -> None:
         await self._http.aclose()
+        await self._custom_http.aclose()
 
 
 async def _check_request(request: httpx2.Request) -> None:
@@ -293,7 +349,9 @@ async def _check_request(request: httpx2.Request) -> None:
             raise check.refusal
     for name in set(request.headers) - _HEADERS:
         del request.headers[name]
-    request.headers[check.key_header] = check.key
+    if check.key_header:
+        name, value = check.key_header
+        request.headers[name] = value
     check.sent = True
 
 
@@ -342,7 +400,7 @@ def _settings(settings: ModelSettings) -> dict[str, Any]:
     return values
 
 
-def _answer(response: ModelResponse, latency_ms: int) -> Answer:
+def _answer(response: ModelResponse, latency_ms: int, *, custom: bool) -> Answer:
     details = response.provider_details or {}
     stop_reason = _STOP_REASONS.get(response.finish_reason, StopReason.UNKNOWN)
     if response.finish_reason == "error":
@@ -352,9 +410,15 @@ def _answer(response: ModelResponse, latency_ms: int) -> Answer:
     if response.finish_reason is None and not details.get("finish_reason"):
         # The connection closed before the end, so the text and tokens are partial.
         raise ProviderError(ErrorCode.UNREADABLE_ANSWER)
+    text = response.text or ""
+    if custom:
+        text = _without_reasoning(text)
+        if response.finish_reason == "stop" and not details.get("finish_reason"):
+            # The library assumes this when the service doesn't say.
+            stop_reason = StopReason.UNKNOWN
     usage = response.usage
     return Answer(
-        text=response.text or "",
+        text=text,
         stop_reason=stop_reason,
         model=response.model_name or "",
         latency_ms=latency_ms,
@@ -372,6 +436,17 @@ def _answer(response: ModelResponse, latency_ms: int) -> Answer:
     )
 
 
+def _without_reasoning(text: str) -> str:
+    """
+    Drop the reasoning that some services leave at the start of an answer. Without
+    its end, the model was cut off before it answered. Later tags are the answer's.
+    """
+    start, end = "<think>", "</think>"
+    if not text.lstrip().startswith(start):
+        return text
+    return text.partition(end)[2].lstrip()
+
+
 def _is_blocked(errors: list[dict[str, Any]]) -> bool:
     """
     Whether Google failed a call because of what it says. Its docs don't list the
@@ -387,6 +462,8 @@ def _error(error: Exception, check: _Check) -> ProviderError:
         return check.refusal
     if isinstance(error, TimeoutError):
         return ProviderError(ErrorCode.TIMED_OUT)
+    if _came_from(error, AddressNotAllowed):
+        return ProviderError(ErrorCode.ADDRESS_NOT_ALLOWED)
     code = _code(error, check.status)
     if code is ErrorCode.UNEXPECTED:
         # Only its type, as its text could hold the key or the prompt.
@@ -399,6 +476,13 @@ def _error(error: Exception, check: _Check) -> ProviderError:
         status=check.status,
         retry_after_seconds=getattr(error, "retry_after", None),
     )
+
+
+def _came_from(error: BaseException | None, kind: type[Exception]) -> bool:
+    """Whether an error, or one that led to it, is of a kind."""
+    while error is not None and not isinstance(error, kind):
+        error = error.__cause__ or error.__context__
+    return error is not None
 
 
 def _code(error: Exception, status: int | None) -> ErrorCode:

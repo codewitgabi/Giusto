@@ -46,7 +46,7 @@ async def real_ids(session) -> dict[str, str]:
     api_key, _ = await api_key_service.create(session, workspace.project.id, "CI")
     return {
         "api_key_id": str(api_key.id),
-        "provider": "openai",
+        "name": "openai",
         "project_id": str(workspace.project.id),
         "run_id": str(workspace.run.id),
     }

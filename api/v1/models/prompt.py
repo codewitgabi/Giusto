@@ -39,6 +39,7 @@ class PromptVersion(UUIDPrimaryKeyMixin, ProjectMixin, CreatedAtMixin, Base):
     number: Mapped[int]
     # Chat messages in order, each with a role and content.
     messages: Mapped[list[dict[str, Any]]] = mapped_column(JSONB(none_as_null=True))
+    # The name of one of the project's connections.
     provider: Mapped[str] = mapped_column(String(50))
     model: Mapped[str] = mapped_column(String(200))
     # Model settings, such as temperature.

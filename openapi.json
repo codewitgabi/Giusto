@@ -706,13 +706,13 @@
         }
       }
     },
-    "/api/v1/projects/{project_id}/provider-keys": {
+    "/api/v1/projects/{project_id}/connections": {
       "get": {
         "tags": [
-          "Provider keys"
+          "Connections"
         ],
-        "summary": "List the providers a project has a key for",
-        "operationId": "listProviderKeys",
+        "summary": "List a project's connections to model providers",
+        "operationId": "listConnections",
         "security": [
           {
             "Session": []
@@ -736,7 +736,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SuccessResponse_list_ProviderKeyOut__"
+                  "$ref": "#/components/schemas/SuccessResponse_list_ConnectionOut__"
                 }
               }
             }
@@ -764,14 +764,14 @@
         }
       }
     },
-    "/api/v1/projects/{project_id}/provider-keys/{provider}": {
+    "/api/v1/projects/{project_id}/connections/{name}": {
       "put": {
         "tags": [
-          "Provider keys"
+          "Connections"
         ],
-        "summary": "Save or replace a provider's key",
-        "description": "The key is encrypted, and can't be read back. It isn't checked yet.",
-        "operationId": "saveProviderKey",
+        "summary": "Save or replace a connection",
+        "description": "This replaces the whole connection, so always send the key. It's encrypted,\nand can't be read back. It's refused only if the provider says it's wrong: if\nthe provider can't be reached or doesn't say, it's saved.",
+        "operationId": "saveConnection",
         "security": [
           {
             "Session": []
@@ -779,11 +779,14 @@
         ],
         "parameters": [
           {
-            "name": "provider",
+            "name": "name",
             "in": "path",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/Provider"
+              "type": "string",
+              "maxLength": 50,
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "title": "Name"
             }
           },
           {
@@ -802,7 +805,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ProviderKeySave"
+                "$ref": "#/components/schemas/ConnectionSave"
               }
             }
           }
@@ -813,7 +816,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SuccessResponse_ProviderKeyOut_"
+                  "$ref": "#/components/schemas/SuccessResponse_ConnectionOut_"
                 }
               }
             }
@@ -842,10 +845,10 @@
       },
       "delete": {
         "tags": [
-          "Provider keys"
+          "Connections"
         ],
-        "summary": "Remove a provider's key",
-        "operationId": "removeProviderKey",
+        "summary": "Remove a connection",
+        "operationId": "removeConnection",
         "security": [
           {
             "Session": []
@@ -853,11 +856,14 @@
         ],
         "parameters": [
           {
-            "name": "provider",
+            "name": "name",
             "in": "path",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/Provider"
+              "type": "string",
+              "maxLength": 50,
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "title": "Name"
             }
           },
           {
@@ -1104,6 +1110,88 @@
         ],
         "title": "ApiKeyOut"
       },
+      "ConnectionOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/Provider"
+          },
+          "baseUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseurl"
+          },
+          "hasKey": {
+            "type": "boolean",
+            "title": "Haskey"
+          },
+          "savedAt": {
+            "type": "string",
+            "title": "Savedat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "provider",
+          "baseUrl",
+          "hasKey",
+          "savedAt"
+        ],
+        "title": "ConnectionOut",
+        "description": "Says whether a key is saved. No response ever holds any part of it."
+      },
+      "ConnectionSave": {
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/Provider"
+          },
+          "baseUrl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "description": "Only for a custom provider: where its OpenAI-compatible API is, without /chat/completions.",
+                "examples": [
+                  "https://openrouter.ai/api/v1"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseurl"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "format": "password",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider"
+        ],
+        "title": "ConnectionSave"
+      },
       "ErrorResponse": {
         "properties": {
           "success": {
@@ -1294,43 +1382,10 @@
         "enum": [
           "openai",
           "gemini",
-          "anthropic"
+          "anthropic",
+          "custom"
         ],
         "title": "Provider"
-      },
-      "ProviderKeyOut": {
-        "properties": {
-          "provider": {
-            "$ref": "#/components/schemas/Provider"
-          },
-          "savedAt": {
-            "type": "string",
-            "title": "Savedat"
-          }
-        },
-        "type": "object",
-        "required": [
-          "provider",
-          "savedAt"
-        ],
-        "title": "ProviderKeyOut",
-        "description": "Says that a key is saved. No response ever holds any part of it."
-      },
-      "ProviderKeySave": {
-        "properties": {
-          "key": {
-            "type": "string",
-            "maxLength": 500,
-            "format": "password",
-            "title": "Key",
-            "writeOnly": true
-          }
-        },
-        "type": "object",
-        "required": [
-          "key"
-        ],
-        "title": "ProviderKeySave"
       },
       "RunProgress": {
         "properties": {
@@ -1456,6 +1511,35 @@
         ],
         "title": "SuccessResponse[ApiKeyCreated]"
       },
+      "SuccessResponse_ConnectionOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "status_code": {
+            "type": "integer",
+            "title": "Status Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ConnectionOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "status_code",
+          "message",
+          "data"
+        ],
+        "title": "SuccessResponse[ConnectionOut]"
+      },
       "SuccessResponse_NoneType_": {
         "properties": {
           "success": {
@@ -1514,35 +1598,6 @@
           "data"
         ],
         "title": "SuccessResponse[ProjectOut]"
-      },
-      "SuccessResponse_ProviderKeyOut_": {
-        "properties": {
-          "success": {
-            "type": "boolean",
-            "const": true,
-            "title": "Success",
-            "default": true
-          },
-          "status_code": {
-            "type": "integer",
-            "title": "Status Code"
-          },
-          "message": {
-            "type": "string",
-            "title": "Message"
-          },
-          "data": {
-            "$ref": "#/components/schemas/ProviderKeyOut"
-          }
-        },
-        "type": "object",
-        "required": [
-          "success",
-          "status_code",
-          "message",
-          "data"
-        ],
-        "title": "SuccessResponse[ProviderKeyOut]"
       },
       "SuccessResponse_UserOut_": {
         "properties": {
@@ -1606,6 +1661,39 @@
         ],
         "title": "SuccessResponse[list[ApiKeyOut]]"
       },
+      "SuccessResponse_list_ConnectionOut__": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "status_code": {
+            "type": "integer",
+            "title": "Status Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectionOut"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "status_code",
+          "message",
+          "data"
+        ],
+        "title": "SuccessResponse[list[ConnectionOut]]"
+      },
       "SuccessResponse_list_ProjectOut__": {
         "properties": {
           "success": {
@@ -1638,39 +1726,6 @@
           "data"
         ],
         "title": "SuccessResponse[list[ProjectOut]]"
-      },
-      "SuccessResponse_list_ProviderKeyOut__": {
-        "properties": {
-          "success": {
-            "type": "boolean",
-            "const": true,
-            "title": "Success",
-            "default": true
-          },
-          "status_code": {
-            "type": "integer",
-            "title": "Status Code"
-          },
-          "message": {
-            "type": "string",
-            "title": "Message"
-          },
-          "data": {
-            "items": {
-              "$ref": "#/components/schemas/ProviderKeyOut"
-            },
-            "type": "array",
-            "title": "Data"
-          }
-        },
-        "type": "object",
-        "required": [
-          "success",
-          "status_code",
-          "message",
-          "data"
-        ],
-        "title": "SuccessResponse[list[ProviderKeyOut]]"
       },
       "UserOut": {
         "properties": {

@@ -69,11 +69,23 @@ Authorization: Bearer giusto_...
 A key works for its own project until it's revoked, and can't manage keys or rename the
 project. Resetting your password doesn't revoke it.
 
-## Provider keys
+## Connections to models
 
-People save their OpenAI, Gemini, and Anthropic keys in a project. Giusto encrypts them with
-`ENCRYPTION_KEYS`, and never shows them again. Make an encryption key, and use the same
-one for the API and the worker:
+A project calls models through its connections, saved with
+`PUT /api/v1/projects/{project_id}/connections/{name}`. Each is for OpenAI, Gemini, or
+Anthropic, or for any service with an OpenAI-compatible API, by its address:
+
+```json
+{ "provider": "custom", "baseUrl": "https://openrouter.ai/api/v1", "key": "..." }
+```
+
+To use a model on your own machine or network, such as with Ollama or vLLM, set
+`ALLOW_PRIVATE_ADDRESSES=true`. Leave it off if people you don't trust have accounts,
+since they could use it to explore your network. Custom addresses are called directly,
+without the proxy in `HTTPS_PROXY`.
+
+Giusto encrypts the keys with `ENCRYPTION_KEYS`, and never shows them again. Make an
+encryption key, and use the same one for the API and the worker:
 
 ```bash
 uv run python -c "import base64, secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())"
@@ -99,7 +111,7 @@ nor saves it:
 uv run python -m scripts.try_model openai gpt-6-luna
 ```
 
-Add `--help` for the other providers and settings.
+Add `--help` for the other providers, a custom address, and settings.
 
 ## Tests
 

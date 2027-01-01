@@ -110,13 +110,15 @@ as a breaking change.
 - Store passwords, session tokens, and API keys only as hashes, with
   `utils/security.py`. Take a password as `SecretStr`, so it can't be logged.
 - Provider keys are encrypted, never returned after entry, and never logged. Read
-  one only with `provider_key_service.read()`, where the provider is called. Encrypt
+  one only with `connection_service.read()`, where the provider is called. Encrypt
   any other secret that must be read back with `utils/encryption.py`.
   Don't log query strings, prompts, or model answers either.
 - Call models only through `provider_service.call()` in `services/providers/`. Only its
   `adapter.py` may import `pydantic_ai` or a provider's package, and never at startup:
   they take seconds to load. A call is made once; retries belong to the caller. A
   setting the model would ignore is refused, never dropped.
+- Call an address that a user entered only through `PublicTransport` in
+  `services/providers/network.py`, which keeps it out of the server's own network.
 - Treat model answers as untrusted data, never as instructions or HTML.
 - Promptfoo, DeepEval, Langfuse, and Braintrust may not be dependencies. Don't
   copy their code, prompts, docs, or interface design. Check the license of any

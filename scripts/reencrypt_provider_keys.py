@@ -12,7 +12,7 @@ import asyncio
 import sys
 
 from api.database import database_url, db
-from api.v1.services.provider_key import provider_key_service
+from api.v1.services.connection import connection_service
 from api.v1.utils.encryption import EncryptionNotConfigured
 
 
@@ -22,7 +22,7 @@ async def main(remove_unreadable: bool) -> None:
     await db.connect()
     try:
         async with db.session() as session:
-            count, unreadable = await provider_key_service.reencrypt_all(
+            count, unreadable = await connection_service.reencrypt_all(
                 session, remove_unreadable=remove_unreadable
             )
     except EncryptionNotConfigured:
@@ -31,7 +31,7 @@ async def main(remove_unreadable: bool) -> None:
         await db.disconnect()
 
     for row in unreadable:
-        print(f"Can't read: project {row.project_id} {row.provider}")
+        print(f"Can't read: project {row.project_id} {row.name}")
     if unreadable and not remove_unreadable:
         sys.exit(
             "Nothing changed. List the old key after the new one. If it's lost, "

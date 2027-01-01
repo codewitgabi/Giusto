@@ -4,8 +4,6 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from api.v1.models import Provider
-
 
 class Reasoning(StrEnum):
     """How much a model thinks before it answers. Few models accept every level."""
@@ -41,7 +39,6 @@ class ModelSettings(BaseModel):
 class ModelCall(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    provider: Provider
     model: Annotated[str, Field(min_length=1, max_length=200)]
     messages: Annotated[tuple[Message, ...], Field(min_length=1)]
     settings: ModelSettings = ModelSettings()
@@ -99,6 +96,7 @@ class ErrorCode(StrEnum):
     MODEL_NOT_FOUND = "model_not_found"
     PROMPT_TOO_LONG = "prompt_too_long"
     UNSUPPORTED_SETTING = "unsupported_setting"
+    ADDRESS_NOT_ALLOWED = "address_not_allowed"
     REJECTED = "rejected"
     UNREADABLE_ANSWER = "unreadable_answer"
     UNEXPECTED = "unexpected"
@@ -113,6 +111,7 @@ _MESSAGES = {
     ErrorCode.MODEL_NOT_FOUND: "The provider has no such model for this key",
     ErrorCode.PROMPT_TOO_LONG: "The prompt is too long for the model",
     ErrorCode.UNSUPPORTED_SETTING: "The model doesn't support a setting",
+    ErrorCode.ADDRESS_NOT_ALLOWED: "This server may not call that address",
     ErrorCode.REJECTED: "The provider rejected the request",
     ErrorCode.UNREADABLE_ANSWER: "The provider's answer couldn't be read",
     ErrorCode.UNEXPECTED: "The call failed unexpectedly",
