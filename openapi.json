@@ -1293,7 +1293,8 @@
         "type": "string",
         "enum": [
           "openai",
-          "gemini"
+          "gemini",
+          "anthropic"
         ],
         "title": "Provider"
       },

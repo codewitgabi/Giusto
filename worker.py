@@ -22,6 +22,7 @@ from api.redis import redis_db
 from api.v1.models import Job
 from api.v1.services.heartbeat import HEARTBEAT_SECONDS, heartbeat_service
 from api.v1.services.jobs import job_service
+from api.v1.services.providers import provider_service
 from api.v1.utils.config import config
 from api.v1.utils.logger import get_logger, setup_logger
 
@@ -68,6 +69,7 @@ class Worker:
             await redis_db.client.ping()
             await self.work()
         finally:
+            await provider_service.close()
             await redis_db.close()
             await db.disconnect()
 

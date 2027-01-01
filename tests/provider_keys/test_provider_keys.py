@@ -56,6 +56,13 @@ async def test_a_key_can_be_saved_replaced_and_removed(client, session, project)
     assert (await client.delete(_path(project, "openai"))).status_code == 404
 
 
+@pytest.mark.parametrize("provider", list(Provider))
+async def test_every_provider_can_have_a_key(client, project, provider):
+    saved = await client.put(_path(project, provider), json={"key": KEY})
+    assert saved.status_code == 200
+    assert saved.json()["data"]["provider"] == provider
+
+
 async def test_the_key_never_appears_anywhere(client, session, project, caplog):
     responses = [
         await client.put(_path(project, "openai"), json={"key": KEY}),

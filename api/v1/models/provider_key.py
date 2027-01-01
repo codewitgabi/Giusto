@@ -15,6 +15,7 @@ from api.v1.models.base import (
 class Provider(StrEnum):
     OPENAI = "openai"
     GEMINI = "gemini"
+    ANTHROPIC = "anthropic"
 
 
 class ProviderKey(UUIDPrimaryKeyMixin, ProjectMixin, TimestampMixin, Base):

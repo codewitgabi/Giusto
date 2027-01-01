@@ -12,6 +12,7 @@ from api.v1.middlewares.errors import register_error_handlers
 from api.v1.middlewares.logging import LoggingMiddleware
 from api.v1.routes import v1_router
 from api.v1.routes.health import router as health_router
+from api.v1.services.providers import provider_service
 from api.v1.utils.config import config
 from api.v1.utils.logger import setup_logger
 
@@ -25,6 +26,7 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        await provider_service.close()
         await redis_db.close()
         await db.disconnect()
 

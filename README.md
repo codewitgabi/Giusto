@@ -71,7 +71,7 @@ project. Resetting your password doesn't revoke it.
 
 ## Provider keys
 
-People save their OpenAI and Gemini keys in a project. Giusto encrypts them with
+People save their OpenAI, Gemini, and Anthropic keys in a project. Giusto encrypts them with
 `ENCRYPTION_KEYS`, and never shows them again. Make an encryption key, and use the same
 one for the API and the worker:
 
@@ -89,6 +89,17 @@ old key, and restart them again.
 If the script finds keys it can't read, it lists them and changes nothing. When the
 key that encrypted them is gone for good, add `--remove-unreadable` to delete them and
 re-encrypt the rest. Their projects then have to enter those keys again.
+
+## Trying a model
+
+This makes one real call, which costs a little. It asks for your key, and neither shows
+nor saves it:
+
+```bash
+uv run python -m scripts.try_model openai gpt-6-luna
+```
+
+Add `--help` for the other providers and settings.
 
 ## Tests
 

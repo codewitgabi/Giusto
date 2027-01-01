@@ -55,9 +55,10 @@ Python, FastAPI, PostgreSQL, Redis.
 
 ### B3. Model connections
 
-- [ ] **B3.1 Provider interface** `Alpha`: one shared shape for requests, answers, tokens, and errors.
-- [ ] **B3.2 OpenAI adapter** `Alpha`
-- [ ] **B3.3 Gemini adapter** `Alpha`
+- [x] **B3.1 Provider interface** `Alpha`: one shared shape for requests, answers, tokens, and errors, over a library that knows many providers, so a new model needs no code.
+- [x] **B3.2 OpenAI** `Alpha`
+- [x] **B3.3 Gemini and Anthropic** `Alpha`
+- [ ] **B3.6 Custom connections** `Alpha` †: any compatible provider, by its address and key.
 - [ ] **B3.4 Price table** `Alpha` †: per-model prices used by estimates and actual cost.
 - [ ] **B3.5 Application target** `Launch` †: calls a running app or agent over HTTP as one of the compared versions.
 
