@@ -1,4 +1,4 @@
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -42,6 +42,16 @@ class Config(BaseSettings):
     # other people can reach the API.
     ALLOW_UNCHECKED_ACCESS: bool = False
 
+    # Lets anyone create an account. Otherwise use scripts/create_user.py.
+    ALLOW_SIGN_UP: bool = False
+    # Browsers send the session cookie over HTTPS only, or to localhost. Safari
+    # leaves out localhost, so turn this off to develop with it.
+    SESSION_COOKIE_SECURE: bool = True
+
+    # Comma-separated addresses of the proxies in front of the API. Only they are
+    # trusted to say who a visitor is, which limiting sign-ins depends on.
+    FORWARDED_ALLOW_IPS: str = "127.0.0.1,::1"
+
     # Comma-separated origins allowed to call the API from a browser.
     ALLOWED_ORIGINS: str = "http://localhost:3000"
 
@@ -56,6 +66,12 @@ class Config(BaseSettings):
             for key, value in data.items()
             if not (isinstance(value, str) and not value.strip())
         }
+
+    @model_validator(mode="after")
+    def origins_are_named(self) -> Self:
+        if "*" in self.allowed_origins:
+            raise ValueError("ALLOWED_ORIGINS must name each origin, not use *")
+        return self
 
     @property
     def allowed_origins(self) -> list[str]:

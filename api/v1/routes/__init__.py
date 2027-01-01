@@ -1,8 +1,10 @@
 from fastapi import APIRouter
 
 from api.response import ENVELOPE_OPTIONS
+from api.v1.routes.auth import router as auth_router
 from api.v1.routes.run import router as run_router
 
 v1_router = APIRouter(prefix="/api/v1", **ENVELOPE_OPTIONS)
 
+v1_router.include_router(auth_router)
 v1_router.include_router(run_router)

@@ -36,7 +36,25 @@ at `/openapi.json`, and a health check at `/health`. Without a worker or Redis,
 health is `degraded` and the API still serves requests.
 
 To run the API with `uvicorn` directly, add `--timeout-graceful-shutdown 10`, or an
-open progress stream will keep it from stopping.
+open progress stream will keep it from stopping. It doesn't read
+`FORWARDED_ALLOW_IPS` from `.env`, so pass `--forwarded-allow-ips` too.
+
+## Accounts
+
+People sign in with an email and a password. Sign-up is closed unless
+`ALLOW_SIGN_UP=true`, so create accounts yourself. Both commands ask for the password:
+
+```bash
+uv run python -m scripts.create_user ada@example.com
+uv run python -m scripts.reset_password ada@example.com   # also signs them out
+```
+
+Host the web app and the API under one domain, such as `app.example.com` and
+`api.example.com`, and put the web app's address in `ALLOWED_ORIGINS`. Otherwise the
+browser won't send the session cookie.
+
+Behind a proxy, set `FORWARDED_ALLOW_IPS` to the proxy's address. Without it, every
+visitor seems to share one address, and sign-ins and sign-ups are limited by address.
 
 ## Tests
 

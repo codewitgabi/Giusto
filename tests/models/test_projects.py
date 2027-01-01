@@ -9,8 +9,9 @@ from sqlalchemy.exc import IntegrityError
 from api.v1.models import Base, Job, Project, Run, RunVersion, Score
 from tests.factories import create_workspace
 
+SHARED_TABLES = {"projects", "users", "user_sessions", "auth_attempts"}
 OWNED_TABLES = [
-    table for table in Base.metadata.sorted_tables if table.name != "projects"
+    table for table in Base.metadata.sorted_tables if table.name not in SHARED_TABLES
 ]
 
 

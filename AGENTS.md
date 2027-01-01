@@ -39,6 +39,7 @@ api/
     schemas/        Pydantic request and response models
     services/       Business logic, database queries, and external calls
     models/         SQLAlchemy tables
+    dependencies.py Who is asking, and where the request comes from
     middlewares/    Error handlers and request logging
     utils/          Config, logger, APIError
 migrations/         Alembic
@@ -81,7 +82,8 @@ as a breaking change.
   typed columns (`Mapped[...]`).
 - Import every model in `models/__init__.py`, or Alembic won't see it. Review
   each generated migration.
-- Every table except `projects` uses `ProjectMixin`. Link tables with
+- Every table uses `ProjectMixin`, except `projects` and the account tables in
+  `models/auth.py`. Link tables with
   `project_link()`, which makes the database refuse links between projects.
 - Dataset, prompt, and scorer versions never change after creation. Triggers
   enforce it: add a dataset version and its cases in one transaction, and save an
@@ -98,6 +100,9 @@ as a breaking change.
 
 - Every query on a project's data is limited to that project, with a test that
   tries to cross the line.
+- Routes that need a signed-in user take `user: User = Depends(current_user)`.
+- Store passwords, session tokens, and API keys only as hashes, with
+  `utils/security.py`. Take a password as `SecretStr`, so it can't be logged.
 - Provider keys are encrypted, never returned after entry, and never logged.
   Don't log query strings, prompts, or model answers either.
 - Treat model answers as untrusted data, never as instructions or HTML.

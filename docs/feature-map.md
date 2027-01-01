@@ -42,7 +42,7 @@ Python, FastAPI, PostgreSQL, Redis.
 
 ### B2. Access and security
 
-- [ ] **B2.1 Sign-in** `Alpha`: accounts and sessions that work for a web app hosted separately.
+- [x] **B2.1 Sign-in** `Alpha`: accounts and sessions that work for a web app hosted separately.
 - [ ] **B2.2 Private projects** `Alpha`: every query is limited to the user's project.
 - [ ] **B2.3 Project API keys** `Alpha` †: credentials for the CLI and SDKs; create and revoke.
 - [ ] **B2.4 Provider key storage** `Alpha`: encrypted, never shown again, never logged.

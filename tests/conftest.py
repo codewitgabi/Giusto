@@ -21,6 +21,8 @@ from sqlalchemy.engine import make_url
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
+WEB_APP = "http://localhost:3000"
+
 
 def redis_database(url: str) -> tuple[str, int, int]:
     """Return what a Redis URL points at, however its address is written."""
@@ -55,6 +57,9 @@ def _use_test_databases() -> None:
     os.environ["REDIS_URL"] = redis_url
     os.environ["ENVIRONMENT"] = "test"
     os.environ["ALLOW_UNCHECKED_ACCESS"] = "true"
+    os.environ["ALLOW_SIGN_UP"] = "false"
+    os.environ["SESSION_COOKIE_SECURE"] = "true"
+    os.environ["ALLOWED_ORIGINS"] = WEB_APP
 
 
 _use_test_databases()
@@ -92,7 +97,10 @@ async def _empty_databases(app):
 @pytest_asyncio.fixture
 async def client(app):
     async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://testserver"
+        transport=ASGITransport(app=app),
+        # HTTPS, or the session cookie wouldn't be sent back.
+        base_url="https://testserver",
+        headers={"Origin": WEB_APP},
     ) as http_client:
         yield http_client
 

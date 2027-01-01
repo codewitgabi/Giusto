@@ -36,8 +36,8 @@ class UUIDPrimaryKeyMixin:
 
 class ProjectMixin:
     """
-    Adds the project a row belongs to. Every table except ``projects`` has it,
-    so any query can be limited to one project.
+    Adds the project a row belongs to. Every table that holds a project's data
+    has it, so any query can be limited to one project.
     """
 
     project_id: Mapped[uuid.UUID] = mapped_column(
