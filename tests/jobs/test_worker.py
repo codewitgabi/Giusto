@@ -7,9 +7,10 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import func, select
 
-from api.v1.models import Job, JobStatus, Project
+from api.v1.models import Job, JobStatus
 from api.v1.services import jobs
 from api.v1.services.jobs import job_service
+from tests.factories import create_project
 from worker import Worker
 
 
@@ -38,8 +39,7 @@ async def worker():
 
 @pytest.fixture
 async def enqueue(session):
-    project = Project(name="Support")
-    session.add(project)
+    project = await create_project(session)
     await session.commit()
 
     async def add(kind: str, count: int = 1) -> None:

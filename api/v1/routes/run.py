@@ -5,37 +5,44 @@ from contextlib import aclosing
 from fastapi import APIRouter, Depends
 from fastapi.sse import EventSourceResponse
 
-from api.database import db
+from api.database import AppSession, get_db
+from api.v1.dependencies import AccessCheck, current_project, project_access
+from api.v1.models import Project, Run
 from api.v1.schemas.run import RunProgress
 from api.v1.services.run_progress import run_progress_service
-from api.v1.utils.config import config
 from api.v1.utils.exceptions import APIError
 
-router = APIRouter(prefix="/runs", tags=["Runs"])
+router = APIRouter(prefix="/projects/{project_id}/runs", tags=["Runs"])
 
 
-async def find_run(run_id: uuid.UUID) -> uuid.UUID:
+async def find_run(
+    run_id: uuid.UUID,
+    project: Project = Depends(current_project),
+    session: AppSession = Depends(get_db),
+) -> Run:
     """
-    Check that the run exists while an error can still be sent: once a stream
-    has started, its status code can't change.
+    Return the run in the route's path, or answer 404 while that's still
+    possible: once a stream has started, its status code can't change.
     """
-    # Nothing checks yet whether the caller may see the run's project.
-    if not config.ALLOW_UNCHECKED_ACCESS:
+    run = await run_progress_service.find_run(session, project.id, run_id)
+    if run is None:
         raise APIError(404, "not_found")
-    async with db.session() as session:
-        if await run_progress_service.get(session, run_id) is None:
-            raise APIError(404, "not_found")
-    return run_id
+    # FastAPI keeps the session until the stream ends, which can take hours.
+    # Closing it gives its database connection back now.
+    await session.close()
+    return run
 
 
 async def follow_run(
-    run_id: uuid.UUID = Depends(find_run),
+    run: Run = Depends(find_run),
+    is_allowed: AccessCheck = Depends(project_access),
 ) -> AsyncIterator[AsyncGenerator[RunProgress]]:
     """
     Provide a run's updates, and close them after the response. FastAPI doesn't
     close the route's own generator if the client leaves at the wrong moment.
     """
-    async with aclosing(run_progress_service.watch(run_id)) as updates:
+    updates = run_progress_service.watch(run.project_id, run.id, is_allowed)
+    async with aclosing(updates):
         yield updates
 
 

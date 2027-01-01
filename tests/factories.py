@@ -1,10 +1,14 @@
 """Builds rows for tests. Each function flushes what it adds; tests commit."""
 
+import uuid
 from dataclasses import dataclass
+from datetime import timedelta
 from decimal import Decimal
 
+from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.v1.dependencies import SESSION_COOKIE
 from api.v1.models import (
     Base,
     Dataset,
@@ -21,13 +25,45 @@ from api.v1.models import (
     Scorer,
     ScorerVersion,
     TestCase,
+    User,
+    UserSession,
 )
+from api.v1.models.base import utc_now
+from api.v1.utils.security import hash_token, new_token
 
 
 async def _add[Row: Base](session: AsyncSession, row: Row) -> Row:
     session.add(row)
     await session.flush()
     return row
+
+
+async def create_user(session: AsyncSession) -> User:
+    """Add a user who can't sign in with a password. Use ``sign_in_as``."""
+    email = f"{uuid.uuid4().hex}@example.com"
+    return await _add(session, User(email=email, password_hash="unusable"))
+
+
+async def sign_in_as(
+    client: AsyncClient, session: AsyncSession, user_id: uuid.UUID
+) -> None:
+    """Give a client a user's session, without the slow password check."""
+    token = new_token()
+    session.add(
+        UserSession(
+            user_id=user_id,
+            token_hash=hash_token(token),
+            expires_at=utc_now() + timedelta(hours=1),
+        )
+    )
+    await session.commit()
+    client.cookies.set(SESSION_COOKIE, token)
+
+
+async def create_project(session: AsyncSession) -> Project:
+    """Add a project with an owner of its own."""
+    owner = await create_user(session)
+    return await _add(session, Project(owner_id=owner.id, name="Support"))
 
 
 @dataclass
@@ -46,7 +82,7 @@ class Workspace:
 
 
 async def create_workspace(session: AsyncSession) -> Workspace:
-    project = await _add(session, Project(name="Support"))
+    project = await create_project(session)
     owned = {"project_id": project.id}
 
     dataset = await _add(session, Dataset(**owned, name="Replies"))

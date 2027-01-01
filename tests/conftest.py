@@ -56,7 +56,6 @@ def _use_test_databases() -> None:
     os.environ["DATABASE_URL"] = url
     os.environ["REDIS_URL"] = redis_url
     os.environ["ENVIRONMENT"] = "test"
-    os.environ["ALLOW_UNCHECKED_ACCESS"] = "true"
     os.environ["ALLOW_SIGN_UP"] = "false"
     os.environ["SESSION_COOKIE_SECURE"] = "true"
     os.environ["ALLOWED_ORIGINS"] = WEB_APP

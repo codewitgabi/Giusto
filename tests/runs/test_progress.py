@@ -1,7 +1,6 @@
 import asyncio
 import gc
 import json
-import uuid
 from contextlib import suppress
 from decimal import Decimal
 
@@ -14,12 +13,14 @@ from redis.backoff import NoBackoff
 from sqlalchemy import delete, update
 from sqlalchemy.exc import OperationalError
 
+from api.database import db
 from api.redis import redis_db
+from api.v1.dependencies import SESSION_COOKIE
 from api.v1.models import Project, Result, Run, RunStatus
-from api.v1.routes import run as run_routes
 from api.v1.services import run_progress
 from api.v1.services.run_progress import run_progress_service
-from tests.factories import Workspace, create_workspace
+from api.v1.utils.config import config
+from tests.factories import Workspace, create_workspace, sign_in_as
 
 
 @pytest.fixture(autouse=True)
@@ -57,13 +58,32 @@ async def _add_result(session, workspace, *, repeat: int, **outcome) -> None:
     await session.commit()
 
 
+async def _always(session) -> bool:
+    return True
+
+
+def _watch(workspace):
+    return run_progress_service.watch(workspace.project.id, workspace.run.id, _always)
+
+
+def _path(workspace) -> str:
+    return f"/api/v1/projects/{workspace.project.id}/runs/{workspace.run.id}/progress"
+
+
+@pytest.fixture
+async def owner(client, session, workspace) -> AsyncClient:
+    """A client signed in as the workspace's owner."""
+    await sign_in_as(client, session, workspace.project.owner_id)
+    return client
+
+
 async def _next(updates):
     return await asyncio.wait_for(anext(updates), 5)
 
 
 async def test_progress_follows_a_run_to_its_end(session, workspace):
     run_id = workspace.run.id
-    updates = run_progress_service.watch(run_id)
+    updates = _watch(workspace)
 
     first = await _next(updates)
     assert (first.completed, first.failed, first.total) == (1, 0, 3)
@@ -90,7 +110,7 @@ async def test_progress_follows_a_run_to_its_end(session, workspace):
 
 async def test_changes_arrive_without_an_announcement(session, workspace, monkeypatch):
     monkeypatch.setattr(run_progress, "REFRESH_SECONDS", 0.1)
-    updates = run_progress_service.watch(workspace.run.id)
+    updates = _watch(workspace)
     await _next(updates)
 
     await _change_run(session, workspace, status=RunStatus.FAILED)
@@ -108,7 +128,7 @@ async def test_progress_continues_while_redis_is_down(session, workspace, monkey
     monkeypatch.setattr(redis_db, "_client", dead)
     monkeypatch.setattr(redis_db, "_listener", dead)
     monkeypatch.setattr(run_progress, "REFRESH_SECONDS", 0.1)
-    updates = run_progress_service.watch(workspace.run.id)
+    updates = _watch(workspace)
     assert (await asyncio.wait_for(anext(updates), 15)).completed == 1
 
     await _change_run(session, workspace, status=RunStatus.CANCELLED)
@@ -119,10 +139,10 @@ async def test_progress_continues_while_redis_is_down(session, workspace, monkey
 
 
 async def test_too_many_viewers_do_not_block_redis(session, workspace, monkeypatch):
-    listener = Redis.from_url(run_routes.config.REDIS_URL, max_connections=1)
+    listener = Redis.from_url(config.REDIS_URL, max_connections=1)
     monkeypatch.setattr(redis_db, "_listener", listener)
     monkeypatch.setattr(run_progress, "REFRESH_SECONDS", 0.1)
-    viewers = [run_progress_service.watch(workspace.run.id) for _ in range(3)]
+    viewers = [_watch(workspace) for _ in range(3)]
     for viewer in viewers:
         await _next(viewer)
 
@@ -136,7 +156,7 @@ async def test_too_many_viewers_do_not_block_redis(session, workspace, monkeypat
 
 async def test_progress_survives_a_database_error(session, workspace, monkeypatch):
     monkeypatch.setattr(run_progress, "REFRESH_SECONDS", 0.1)
-    updates = run_progress_service.watch(workspace.run.id)
+    updates = _watch(workspace)
     await _next(updates)
     get = run_progress_service.get
     failures = iter([ConnectionError(), OperationalError("", {}, Exception())])
@@ -153,7 +173,7 @@ async def test_progress_survives_a_database_error(session, workspace, monkeypatc
 
 
 async def test_a_client_that_stops_reading_releases_its_connection(
-    app, session, workspace
+    app, owner, session, workspace
 ):
     """Calls the app directly, to leave while an update is still being sent."""
     sending, left = asyncio.Event(), asyncio.Event()
@@ -172,7 +192,8 @@ async def test_a_client_that_stops_reading_releases_its_connection(
             sending.set()
             await asyncio.Event().wait()
 
-    path = f"/api/v1/runs/{workspace.run.id}/progress"
+    path = _path(workspace)
+    cookie = f"{SESSION_COOKIE}={owner.cookies[SESSION_COOKIE]}"
     scope = {
         "type": "http",
         "asgi": {"version": "3.0", "spec_version": "2.3"},
@@ -182,7 +203,7 @@ async def test_a_client_that_stops_reading_releases_its_connection(
         "path": path,
         "raw_path": path.encode(),
         "query_string": b"",
-        "headers": [],
+        "headers": [(b"cookie", cookie.encode())],
         "server": ("testserver", 80),
     }
     # Garbage collection would hide a connection that was never released.
@@ -212,7 +233,7 @@ async def test_a_client_that_stops_reading_releases_its_connection(
 
 
 async def test_watching_ends_when_the_run_is_deleted(session, workspace):
-    updates = run_progress_service.watch(workspace.run.id)
+    updates = _watch(workspace)
     await _next(updates)
 
     await session.execute(delete(Project))
@@ -223,10 +244,10 @@ async def test_watching_ends_when_the_run_is_deleted(session, workspace):
         await _next(updates)
 
 
-async def test_a_finished_run_is_sent_once(client, session, workspace):
+async def test_a_finished_run_is_sent_once(owner, session, workspace):
     await _change_run(session, workspace, status=RunStatus.COMPLETED)
 
-    response = await client.get(f"/api/v1/runs/{workspace.run.id}/progress")
+    response = await owner.get(_path(workspace))
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
@@ -241,19 +262,22 @@ async def test_a_finished_run_is_sent_once(client, session, workspace):
     }
 
 
-async def test_an_unknown_run_is_404(client):
-    response = await client.get(f"/api/v1/runs/{uuid.uuid4()}/progress")
+async def test_a_project_only_has_its_own_runs(owner, session, workspace):
+    """Both projects belong to the same person, so only the run is wrong."""
+    other = await create_workspace(session)
+    other.project.owner_id = workspace.project.owner_id
+    # If this were ever sent, the stream would end and the test would fail.
+    other.run.status = RunStatus.COMPLETED
+    await session.commit()
+
+    path = f"/api/v1/projects/{workspace.project.id}/runs/{other.run.id}/progress"
+    response = await owner.get(path)
 
     assert response.status_code == 404
     assert response.json()["error"] == "not_found"
-
-
-async def test_progress_is_closed_unless_opened(client, workspace, monkeypatch):
-    monkeypatch.setattr(run_routes.config, "ALLOW_UNCHECKED_ACCESS", False)
-
-    response = await client.get(f"/api/v1/runs/{workspace.run.id}/progress")
-
-    assert response.status_code == 404
+    updates = run_progress_service.watch(workspace.project.id, other.run.id, _always)
+    with pytest.raises(StopAsyncIteration):
+        await _next(updates)
 
 
 @pytest.fixture
@@ -281,10 +305,12 @@ async def _listeners(run_id) -> int:
 
 
 async def test_a_stream_is_live_and_ends_when_the_client_leaves(
-    server_url, session, workspace
+    server_url, owner, session, workspace
 ):
-    url = f"{server_url}/api/v1/runs/{workspace.run.id}/progress"
-    async with asyncio.timeout(20), AsyncClient() as http_client:
+    url = server_url + _path(workspace)
+    cookies = {SESSION_COOKIE: owner.cookies[SESSION_COOKIE]}
+    in_use = db.get_engine().pool.checkedout()
+    async with asyncio.timeout(20), AsyncClient(cookies=cookies) as http_client:
         async with http_client.stream("GET", url) as response:
             assert len(response.headers["X-Request-ID"]) == 36
             lines = response.aiter_lines()
@@ -300,6 +326,27 @@ async def test_a_stream_is_live_and_ends_when_the_client_leaves(
             await run_progress_service.announce(workspace.run.id)
             assert (await next_progress())["completed"] == 2
             assert await _listeners(workspace.run.id) == 1
+            # A stream must not keep a database connection while it waits.
+            while db.get_engine().pool.checkedout() > in_use:
+                await asyncio.sleep(0.05)
 
         while await _listeners(workspace.run.id):
             await asyncio.sleep(0.05)
+
+
+async def test_an_open_stream_ends_when_the_viewer_is_signed_out(
+    server_url, owner, workspace, monkeypatch
+):
+    monkeypatch.setattr(run_progress, "REFRESH_SECONDS", 0.1)
+    url = server_url + _path(workspace)
+    cookies = {SESSION_COOKIE: owner.cookies[SESSION_COOKIE]}
+    async with asyncio.timeout(20), AsyncClient(cookies=cookies) as thief:
+        async with thief.stream("GET", url) as response:
+            lines = response.aiter_lines()
+            assert (await anext(lines)).startswith("data:")
+
+            await owner.post("/api/v1/auth/sign-out-everywhere")
+
+            assert not [line async for line in lines if line.startswith("data:")]
+        # A browser reconnects by itself, and this answer makes it stop.
+        assert (await thief.get(url)).status_code == 401

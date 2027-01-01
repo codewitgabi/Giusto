@@ -11,13 +11,13 @@ from api.redis import redis_db
 from api.v1.models import Job, JobStatus, Project
 from api.v1.services import jobs
 from api.v1.services.jobs import PermanentJobError, job_service
+from tests.factories import create_project
 
 
 @pytest.fixture
 async def project(session) -> Project:
     await job_service.prepare()
-    created = Project(name="Support")
-    session.add(created)
+    created = await create_project(session)
     await session.commit()
     return created
 

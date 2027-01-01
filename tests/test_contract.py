@@ -33,7 +33,9 @@ def test_every_operation_has_its_own_name():
 
 def test_a_streams_errors_are_described_as_json():
     paths = json.loads(render_contract())["paths"]
-    responses = paths["/api/v1/runs/{run_id}/progress"]["get"]["responses"]
+    responses = paths["/api/v1/projects/{project_id}/runs/{run_id}/progress"]["get"][
+        "responses"
+    ]
 
     content_types = {
         status: list(response["content"]) for status, response in responses.items()

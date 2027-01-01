@@ -99,8 +99,11 @@ as a breaking change.
 ## Product rules
 
 - Every query on a project's data is limited to that project, with a test that
-  tries to cross the line.
-- Routes that need a signed-in user take `user: User = Depends(current_user)`.
+  tries to cross the line. A project's routes live under `/projects/{project_id}`
+  and take `project: Project = Depends(current_project)`, which answers 404 for
+  someone else's. Services take the project's id and filter on it too.
+- Other routes take `user: User = Depends(current_user)`. To make one public, add
+  it to `PUBLIC` in `tests/test_access.py`.
 - Store passwords, session tokens, and API keys only as hashes, with
   `utils/security.py`. Take a password as `SecretStr`, so it can't be logged.
 - Provider keys are encrypted, never returned after entry, and never logged.
@@ -120,8 +123,10 @@ as a breaking change.
   to repeat. Raise `PermanentJobError` when a retry can't help.
 - Streams use FastAPI's `EventSourceResponse`. Check access and existence in a
   dependency, since errors can't be sent once a stream starts. Close what the
-  stream reads from in a dependency too, because FastAPI doesn't. Don't hold a
-  database session open for the stream's whole life. Call
+  stream reads from in a dependency too, because FastAPI doesn't. Check
+  access again as the stream goes, with `Depends(project_access)`. Close the
+  request's session before the stream starts, or it holds a database connection
+  the whole time. Call
   `run_progress_service.announce()` after committing a change to a run.
 - All I/O is async. Don't block in a handler.
 - Datetimes are UTC-aware.

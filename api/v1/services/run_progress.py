@@ -1,6 +1,6 @@
 import asyncio
 import uuid
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Awaitable, Callable
 
 from redis.asyncio.client import PubSub
 from redis.exceptions import RedisError
@@ -44,8 +44,18 @@ class RunProgressService:
                 extra={"run_id": str(run_id), "error_type": type(error).__name__},
             )
 
-    async def get(self, session: AppSession, run_id: uuid.UUID) -> RunProgress | None:
-        """Return a run's progress, or None if it doesn't exist."""
+    async def find_run(
+        self, session: AppSession, project_id: uuid.UUID, run_id: uuid.UUID
+    ) -> Run | None:
+        """Return a run, or None if the project doesn't have it."""
+        return await session.scalar(
+            select(Run).where(Run.id == run_id, Run.project_id == project_id)
+        )
+
+    async def get(
+        self, session: AppSession, project_id: uuid.UUID, run_id: uuid.UUID
+    ) -> RunProgress | None:
+        """Return a run's progress, or None if the project doesn't have it."""
         cases = (
             select(func.count())
             .where(TestCase.dataset_version_id == Run.dataset_version_id)
@@ -70,7 +80,7 @@ class RunProgressService:
                     (cases * versions * Run.repeats).label("total"),
                     completed.label("completed"),
                     failed.label("failed"),
-                ).where(Run.id == run_id)
+                ).where(Run.id == run_id, Run.project_id == project_id)
             )
         ).one_or_none()
         if row is None:
@@ -84,10 +94,15 @@ class RunProgressService:
             actual_cost_usd=row.actual_cost_usd,
         )
 
-    async def watch(self, run_id: uuid.UUID) -> AsyncGenerator[RunProgress]:
+    async def watch(
+        self,
+        project_id: uuid.UUID,
+        run_id: uuid.UUID,
+        is_allowed: Callable[[AppSession], Awaitable[bool]],
+    ) -> AsyncGenerator[RunProgress]:
         """
-        Yield a run's progress now and after each change, until it finishes.
-        Close it when done, as it holds a Redis connection.
+        Yield a run's progress now and after each change, until it finishes or
+        ``is_allowed`` says the viewer has lost access. Close it when done, as it holds a Redis connection.
         """
         sent = None
         async with redis_db.listener.pubsub() as changes:
@@ -97,7 +112,9 @@ class RunProgressService:
                 try:
                     # A session is held only for the read: a run can take hours.
                     async with db.session() as session:
-                        progress = await self.get(session, run_id)
+                        if not await is_allowed(session):
+                            return
+                        progress = await self.get(session, project_id, run_id)
                 except (SQLAlchemyError, OSError):
                     # Ending the stream here could make the browser give up on it.
                     logger.warning(
