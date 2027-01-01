@@ -1,25 +1,40 @@
 """Checks every route in the contract, including ones added later."""
 
 import json
+import uuid
 
 import pytest
 
 from api.v1.models import RunStatus
+from api.v1.services.api_key import api_key_service
 from scripts.export_openapi import render_contract
-from tests.factories import create_user, create_workspace, sign_in_as
+from tests.factories import create_project, create_user, create_workspace, sign_in_as
 
 # The only operations that answer someone who isn't signed in.
 PUBLIC = {"getHealth", "signUp", "signIn", "signOut"}
 
-OPERATIONS = [
-    pytest.param(method.upper(), path, id=operation["operationId"])
+# The only operations that accept the project's API key.
+FOR_API_KEYS = {"getProject", "watchRunProgress"}
+
+# Each operation's name, with its method and path.
+OPERATIONS = {
+    operation["operationId"]: (method.upper(), path)
     for path, operations in json.loads(render_contract())["paths"].items()
     for method, operation in operations.items()
     if operation["operationId"] not in PUBLIC
-]
+}
 PROJECT_OPERATIONS = [
-    operation for operation in OPERATIONS if "{project_id}" in operation.values[1]
+    name for name, (_, path) in OPERATIONS.items() if "{project_id}" in path
 ]
+
+
+async def _call(client, name: str, ids: dict[str, str], **options):
+    method, path = OPERATIONS[name]
+    return await client.request(method, path.format(**ids), **options)
+
+
+def _authorization(key: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {key}"}
 
 
 @pytest.fixture
@@ -28,29 +43,48 @@ async def real_ids(session) -> dict[str, str]:
     workspace = await create_workspace(session)
     # If access were ever allowed, a finished run's stream would end at once.
     workspace.run.status = RunStatus.COMPLETED
-    await session.commit()
+    api_key, _ = await api_key_service.create(session, workspace.project.id, "CI")
     return {
+        "api_key_id": str(api_key.id),
         "project_id": str(workspace.project.id),
         "run_id": str(workspace.run.id),
     }
 
 
-@pytest.mark.parametrize("method, path", OPERATIONS)
-async def test_every_other_route_needs_a_signed_in_user(client, real_ids, method, path):
-    response = await client.request(method, path.format(**real_ids))
+@pytest.mark.parametrize("name", OPERATIONS)
+async def test_every_other_route_needs_a_signed_in_user(client, real_ids, name):
+    response = await _call(client, name, real_ids)
 
     assert response.status_code == 401
     assert response.json()["error"] == "not_signed_in"
 
 
-@pytest.mark.parametrize("method, path", PROJECT_OPERATIONS)
-async def test_someone_elses_project_looks_missing(
-    client, session, real_ids, method, path
-):
+@pytest.mark.parametrize("name", PROJECT_OPERATIONS)
+async def test_someone_elses_project_looks_missing(client, session, real_ids, name):
     stranger = await create_user(session)
     await sign_in_as(client, session, stranger.id)
 
-    response = await client.request(method, path.format(**real_ids))
+    response = await _call(client, name, real_ids)
 
     assert response.status_code == 404
     assert response.json()["error"] == "not_found"
+
+
+@pytest.mark.parametrize("name", OPERATIONS)
+async def test_an_api_key_works_only_where_listed(client, session, real_ids, name):
+    project_id = uuid.UUID(real_ids["project_id"])
+    _, key = await api_key_service.create(session, project_id, "CI")
+
+    response = await _call(client, name, real_ids, headers=_authorization(key))
+
+    assert response.status_code == (200 if name in FOR_API_KEYS else 401)
+
+
+@pytest.mark.parametrize("name", PROJECT_OPERATIONS)
+async def test_an_api_key_cannot_reach_another_project(client, session, real_ids, name):
+    other = await create_project(session)
+    _, key = await api_key_service.create(session, other.id, "CI")
+
+    response = await _call(client, name, real_ids, headers=_authorization(key))
+
+    assert response.status_code == (404 if name in FOR_API_KEYS else 401)

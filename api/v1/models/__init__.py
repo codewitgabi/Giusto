@@ -1,5 +1,6 @@
 """Every model is imported here so Alembic can see its table."""
 
+from api.v1.models.api_key import ApiKey
 from api.v1.models.auth import AuthAction, AuthAttempt, User, UserSession
 from api.v1.models.base import Base
 from api.v1.models.dataset import Dataset, DatasetVersion, TestCase
@@ -18,6 +19,7 @@ from api.v1.models.run import (
 from api.v1.models.scorer import Scorer, ScorerVersion
 
 __all__ = [
+    "ApiKey",
     "AuthAction",
     "AuthAttempt",
     "Base",

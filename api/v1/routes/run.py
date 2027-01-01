@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends
 from fastapi.sse import EventSourceResponse
 
 from api.database import AppSession, get_db
-from api.v1.dependencies import AccessCheck, current_project, project_access
+from api.v1.dependencies import ProjectAccess, current_project, project_access
 from api.v1.models import Project, Run
 from api.v1.schemas.run import RunProgress
 from api.v1.services.run_progress import run_progress_service
@@ -35,12 +35,20 @@ async def find_run(
 
 async def follow_run(
     run: Run = Depends(find_run),
-    is_allowed: AccessCheck = Depends(project_access),
+    find_project: ProjectAccess = Depends(project_access),
 ) -> AsyncIterator[AsyncGenerator[RunProgress]]:
     """
     Provide a run's updates, and close them after the response. FastAPI doesn't
     close the route's own generator if the client leaves at the wrong moment.
     """
+
+    async def is_allowed(session: AppSession) -> bool:
+        try:
+            await find_project(session)
+        except APIError:
+            return False
+        return True
+
     updates = run_progress_service.watch(run.project_id, run.id, is_allowed)
     async with aclosing(updates):
         yield updates

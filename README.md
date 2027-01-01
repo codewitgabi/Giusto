@@ -56,6 +56,19 @@ browser won't send the session cookie.
 Behind a proxy, set `FORWARDED_ALLOW_IPS` to the proxy's address. Without it, every
 visitor seems to share one address, and sign-ins and sign-ups are limited by address.
 
+## API keys
+
+Programs use a project with its API key. Create one with
+`POST /api/v1/projects/{project_id}/api-keys` while signed in, and save it: it's shown
+only once. Then send it with each request:
+
+```
+Authorization: Bearer giusto_...
+```
+
+A key works for its own project until it's revoked, and can't manage keys or rename the
+project. Resetting your password doesn't revoke it.
+
 ## Tests
 
 ```bash

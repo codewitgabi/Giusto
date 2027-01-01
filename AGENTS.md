@@ -100,8 +100,11 @@ as a breaking change.
 
 - Every query on a project's data is limited to that project, with a test that
   tries to cross the line. A project's routes live under `/projects/{project_id}`
-  and take `project: Project = Depends(current_project)`, which answers 404 for
-  someone else's. Services take the project's id and filter on it too.
+  and take `project: Project = Depends(current_project)`, which accepts the owner or
+  the project's API key and answers 404 for anyone else's. Use `owned_project` for
+  what a key must not do, such as managing keys. Services take the project's id and
+  filter on it too.
+- List each operation that accepts an API key in `tests/test_access.py`.
 - Other routes take `user: User = Depends(current_user)`. To make one public, add
   it to `PUBLIC` in `tests/test_access.py`.
 - Store passwords, session tokens, and API keys only as hashes, with

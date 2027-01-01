@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 
 from api.database import AppSession, get_db
 from api.response import SuccessResponse, success_response
-from api.v1.dependencies import current_project, current_user
+from api.v1.dependencies import current_project, current_user, owned_project
 from api.v1.models import Project, User
 from api.v1.schemas.project import ProjectCreate, ProjectOut, ProjectUpdate
 from api.v1.services.project import project_service
@@ -40,7 +40,7 @@ async def get_project(
 @router.patch("/{project_id}", summary="Rename a project")
 async def update_project(
     body: ProjectUpdate,
-    project: Project = Depends(current_project),
+    project: Project = Depends(owned_project),
     session: AppSession = Depends(get_db),
 ) -> SuccessResponse[ProjectOut]:
     project = await project_service.rename(session, project, body.name)
