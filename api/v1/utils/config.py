@@ -1,6 +1,7 @@
+import base64
 from typing import Any, Literal, Self
 
-from pydantic import model_validator
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -44,6 +45,10 @@ class Config(BaseSettings):
     # leaves out localhost, so turn this off to develop with it.
     SESSION_COOKIE_SECURE: bool = True
 
+    # Comma-separated keys for encrypting what people save, such as their provider
+    # keys. Each is 32 random bytes in base64. The first encrypts, all decrypt.
+    ENCRYPTION_KEYS: SecretStr = SecretStr("")
+
     # Comma-separated addresses of the proxies in front of the API. Only they are
     # trusted to say who a visitor is, which limiting sign-ins depends on.
     FORWARDED_ALLOW_IPS: str = "127.0.0.1,::1"
@@ -68,6 +73,24 @@ class Config(BaseSettings):
         if "*" in self.allowed_origins:
             raise ValueError("ALLOWED_ORIGINS must name each origin, not use *")
         return self
+
+    @model_validator(mode="after")
+    def encryption_keys_are_valid(self) -> Self:
+        try:
+            lengths = {len(key) for key in self.encryption_keys}
+        except ValueError:
+            lengths = {0}
+        if lengths - {32}:
+            raise ValueError("ENCRYPTION_KEYS must each be 32 bytes in base64")
+        return self
+
+    @property
+    def encryption_keys(self) -> list[bytes]:
+        return [
+            base64.b64decode(key.strip(), validate=True)
+            for key in self.ENCRYPTION_KEYS.get_secret_value().split(",")
+            if key.strip()
+        ]
 
     @property
     def allowed_origins(self) -> list[str]:

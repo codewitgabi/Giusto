@@ -706,6 +706,205 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/provider-keys": {
+      "get": {
+        "tags": [
+          "Provider keys"
+        ],
+        "summary": "List the providers a project has a key for",
+        "operationId": "listProviderKeys",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_list_ProviderKeyOut__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/provider-keys/{provider}": {
+      "put": {
+        "tags": [
+          "Provider keys"
+        ],
+        "summary": "Save or replace a provider's key",
+        "description": "The key is encrypted, and can't be read back. It isn't checked yet.",
+        "operationId": "saveProviderKey",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Provider"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderKeySave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_ProviderKeyOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Provider keys"
+        ],
+        "summary": "Remove a provider's key",
+        "operationId": "removeProviderKey",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Provider"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_NoneType_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/runs/{run_id}/progress": {
       "get": {
         "tags": [
@@ -1090,6 +1289,48 @@
         ],
         "title": "ProjectUpdate"
       },
+      "Provider": {
+        "type": "string",
+        "enum": [
+          "openai",
+          "gemini"
+        ],
+        "title": "Provider"
+      },
+      "ProviderKeyOut": {
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/Provider"
+          },
+          "savedAt": {
+            "type": "string",
+            "title": "Savedat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "savedAt"
+        ],
+        "title": "ProviderKeyOut",
+        "description": "Says that a key is saved. No response ever holds any part of it."
+      },
+      "ProviderKeySave": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 500,
+            "format": "password",
+            "title": "Key",
+            "writeOnly": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "ProviderKeySave"
+      },
       "RunProgress": {
         "properties": {
           "status": {
@@ -1273,6 +1514,35 @@
         ],
         "title": "SuccessResponse[ProjectOut]"
       },
+      "SuccessResponse_ProviderKeyOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "status_code": {
+            "type": "integer",
+            "title": "Status Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ProviderKeyOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "status_code",
+          "message",
+          "data"
+        ],
+        "title": "SuccessResponse[ProviderKeyOut]"
+      },
       "SuccessResponse_UserOut_": {
         "properties": {
           "success": {
@@ -1367,6 +1637,39 @@
           "data"
         ],
         "title": "SuccessResponse[list[ProjectOut]]"
+      },
+      "SuccessResponse_list_ProviderKeyOut__": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "status_code": {
+            "type": "integer",
+            "title": "Status Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderKeyOut"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "status_code",
+          "message",
+          "data"
+        ],
+        "title": "SuccessResponse[list[ProviderKeyOut]]"
       },
       "UserOut": {
         "properties": {

@@ -3,8 +3,8 @@
 Giusto tests, monitors, and improves AI features, and gives each release a clear
 verdict: **ship**, **don't ship**, or **not enough evidence**.
 
-It's in early development: only the foundation of the API and the package for
-the Python SDK exist so far. The [feature map](docs/feature-map.md) lists what's
+It's in early development: so far the API has accounts, private projects, and key
+storage, and the Python SDK is an empty package. The [feature map](docs/feature-map.md) lists what's
 planned and in what order.
 
 | Path | Contents |
@@ -68,6 +68,27 @@ Authorization: Bearer giusto_...
 
 A key works for its own project until it's revoked, and can't manage keys or rename the
 project. Resetting your password doesn't revoke it.
+
+## Provider keys
+
+People save their OpenAI and Gemini keys in a project. Giusto encrypts them with
+`ENCRYPTION_KEYS`, and never shows them again. Make an encryption key, and use the same
+one for the API and the worker:
+
+```bash
+uv run python -c "import base64, secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())"
+```
+
+Keep a copy somewhere safe, apart from your database backups. If it's lost, the saved
+provider keys can't be read and people have to enter them again.
+
+To replace it, put the new key first and keep the old one (`new,old`), then restart the
+API and the worker. Run `uv run python -m scripts.reencrypt_provider_keys`, remove the
+old key, and restart them again.
+
+If the script finds keys it can't read, it lists them and changes nothing. When the
+key that encrypted them is gone for good, add `--remove-unreadable` to delete them and
+re-encrypt the rest. Their projects then have to enter those keys again.
 
 ## Tests
 

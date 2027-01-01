@@ -7,6 +7,7 @@ from api.v1.models.dataset import Dataset, DatasetVersion, TestCase
 from api.v1.models.job import Job, JobStatus
 from api.v1.models.project import Project
 from api.v1.models.prompt import Prompt, PromptVersion
+from api.v1.models.provider_key import Provider, ProviderKey
 from api.v1.models.rating import HumanRating
 from api.v1.models.run import (
     Result,
@@ -31,6 +32,8 @@ __all__ = [
     "Project",
     "Prompt",
     "PromptVersion",
+    "Provider",
+    "ProviderKey",
     "Result",
     "Run",
     "RunScorer",

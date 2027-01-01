@@ -6,8 +6,9 @@ import pytest
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 
-from api.v1.models import Base, Job, Project, Run, RunVersion, Score
+from api.v1.models import Base, Job, Project, Provider, Run, RunVersion, Score
 from api.v1.services.api_key import api_key_service
+from api.v1.services.provider_key import provider_key_service
 from tests.factories import create_workspace
 
 SHARED_TABLES = {"projects", "users", "user_sessions", "auth_attempts"}
@@ -59,6 +60,7 @@ async def test_deleting_a_project_deletes_only_its_rows(session, workspace):
     for project in (workspace.project, other.project):
         session.add(Job(project_id=project.id, kind="test.nothing", payload={}))
         await api_key_service.create(session, project.id, "CI")
+        await provider_key_service.save(session, project.id, Provider.OPENAI, "sk-1")
     await session.commit()
 
     await session.execute(delete(Project).where(Project.id == workspace.project.id))

@@ -7,6 +7,7 @@ applied once per run, and both are emptied before each test.
 """
 
 import asyncio
+import base64
 import os
 from pathlib import Path
 
@@ -57,6 +58,7 @@ def _use_test_databases() -> None:
     os.environ["REDIS_URL"] = redis_url
     os.environ["ENVIRONMENT"] = "test"
     os.environ["ALLOW_SIGN_UP"] = "false"
+    os.environ["ENCRYPTION_KEYS"] = base64.b64encode(bytes(32)).decode()
     os.environ["SESSION_COOKIE_SECURE"] = "true"
     os.environ["ALLOWED_ORIGINS"] = WEB_APP
 
