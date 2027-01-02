@@ -392,7 +392,7 @@ async def test_a_version_with_every_answer_needs_no_connection(
     model.reply = lambda prompt, before: (
         fail(400) if prompt == "new 1" else openai_reply()
     )
-    run = await set_up(client, session, project, current_connection="other")
+    run = await set_up(client, session, project, current_changes={"provider": "other"})
     await carry_out(client, session, project, run)
     await session.execute(delete(Job))
     await session.execute(delete(Connection).where(Connection.name == "other"))

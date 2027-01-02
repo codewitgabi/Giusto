@@ -216,6 +216,12 @@ that is expected to pass the cap, but the last few can cost a little more than e
 `unreportedCostUsd` estimates what was probably paid without a bill to go by, such as for
 calls that timed out. It counts towards the cap too.
 
+If the project already has an answer to the same call, from the last 7 days, the run uses
+it instead of buying it again, and the expected cost says so. Changing only the new prompt
+then costs about half. A call is the same if the provider, address, model, settings, messages,
+and the values of their variables are. Each answer is used once in a run, so repeats stay independent.
+Send `"reuseAnswers": false` when setting up a run to get only new ones.
+
 `POST .../cancel` starts no more calls, and still saves the ones underway. A run that was
 cancelled, failed, or has failed answers can be resumed. `GET .../remaining` says what
 the rest is expected to cost, and `POST .../resume` asks only for the answers that are

@@ -12,6 +12,7 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from decimal import Decimal
+from itertools import zip_longest
 from typing import Any
 
 from sqlalchemy import (
@@ -62,6 +63,11 @@ from api.v1.services.providers import (
 )
 from api.v1.services.run import RUN_JOB_KIND
 from api.v1.services.run_progress import run_progress_service
+from api.v1.services.saved_answers import (
+    CallKeys,
+    MissingAnswer,
+    saved_answer_service,
+)
 from api.v1.utils.encryption import DecryptionError
 from api.v1.utils.logger import get_logger
 from api.v1.utils.text import storable
@@ -161,6 +167,7 @@ class _Side:
 
     run_version: RunVersion
     prompt: PromptVersion
+    keys: CallKeys
     gate: _Gate
     # Whether every answer was saved before, so that it needs no connection or price.
     is_complete: bool
@@ -251,6 +258,13 @@ class _Execution:
             if not cases:
                 return
             next_position = cases[-1].position + 1
+            if self._run.reuse_since is not None:
+                # A run that reuses everything makes no calls, which check it too.
+                await self._check_if_due()
+                if self._stopped.is_set():
+                    self._left_out = True
+                    return
+                saved = await self._reuse(cases, saved)
             for case in cases:
                 for repeat in range(self._run.repeats):
                     for side in self._sides:
@@ -273,13 +287,61 @@ class _Execution:
                     .limit(CASES_AT_ONCE)
                 )
             )
-            rows = await session.execute(
-                select(Result.test_case_id, Result.run_version_id, Result.repeat).where(
-                    Result.run_id == self._run.id,
-                    Result.test_case_id.in_([case.id for case in cases]),
-                )
+            return cases, await self._read_saved(session, cases)
+
+    async def _read_saved(
+        self, session: AppSession, cases: list[TestCase]
+    ) -> set[tuple[uuid.UUID, uuid.UUID, int]]:
+        rows = await session.execute(
+            select(Result.test_case_id, Result.run_version_id, Result.repeat).where(
+                Result.run_id == self._run.id,
+                Result.test_case_id.in_([case.id for case in cases]),
             )
-            return cases, {tuple(row) for row in rows}
+        )
+        return {tuple(row) for row in rows}
+
+    async def _reuse(
+        self, cases: list[TestCase], saved: set[tuple[uuid.UUID, uuid.UUID, int]]
+    ) -> set[tuple[uuid.UUID, uuid.UUID, int]]:
+        """
+        Use the project's answers to the same calls, and return which are saved now.
+        """
+
+        def find_missing() -> list[MissingAnswer]:
+            missing = []
+            for case in cases:
+                answers = [
+                    [
+                        MissingAnswer(key, side.run_version.id, case.id, repeat)
+                        for repeat in range(self._run.repeats)
+                        if (case.id, side.run_version.id, repeat) not in saved
+                    ]
+                    for side in self._sides
+                    if (key := side.keys.find(case.input)) is not None
+                ]
+                # The versions take turns, as they did when the cost was estimated.
+                for turn in zip_longest(*answers):
+                    missing += [answer for answer in turn if answer is not None]
+            return missing
+
+        missing = await asyncio.to_thread(find_missing)
+        if not missing:
+            return saved
+
+        async def reuse() -> set[tuple[uuid.UUID, uuid.UUID, int]]:
+            async with db.session() as session:
+                await saved_answer_service.reuse(session, self._run, missing)
+                return await self._read_saved(session, cases)
+
+        try:
+            now_saved = await _persist(reuse)
+        except IntegrityError:
+            # The project was deleted, and the run with it.
+            self._stop(None)
+            return saved
+        if len(now_saved) > len(saved):
+            await self._announce()
+        return now_saved
 
     async def _may_start(self, side: _Side) -> bool:
         """Wait until another call may start. False means that none will."""
@@ -438,6 +500,7 @@ class _Execution:
             "dataset_version_id": self._run.dataset_version_id,
             "test_case_id": case.id,
             "repeat": repeat,
+            "call_key": side.keys.find(case.input),
             "created_at": utc_now(),
         }
         cost = tokens = None
@@ -715,14 +778,12 @@ class RunExecutionService:
             side = _Side(
                 run_version=run_version,
                 prompt=prompt,
+                keys=CallKeys(run_version.provider, run_version.base_url, prompt),
                 gate=gates.setdefault(prompt.provider, _Gate(run.parallel_calls)),
                 is_complete=found is not None and found.saved == answers,
-                planned=_share(
-                    Tokens(
-                        input=run_version.estimated_input_tokens,
-                        output=run_version.estimated_output_tokens,
-                    ),
-                    answers,
+                planned=Tokens(
+                    input=run_version.input_tokens_per_answer,
+                    output=run_version.output_tokens_per_answer,
                 ),
                 measured=Tokens(
                     input=int(found.input) if found else 0,

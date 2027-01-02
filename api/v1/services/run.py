@@ -1,9 +1,11 @@
 import asyncio
 import uuid
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import ROUND_UP, Decimal
+from itertools import product
 from typing import Any
 
 from sqlalchemy import (
@@ -41,6 +43,11 @@ from api.v1.services.run_estimate import (
     RunProblem,
     RunProblemType,
 )
+from api.v1.services.saved_answers import (
+    CallKeys,
+    oldest_reusable,
+    saved_answer_service,
+)
 from api.v1.utils.exceptions import APIError
 
 # What requests call the versions, in the order of their positions.
@@ -70,6 +77,7 @@ class RunSetup:
     max_p95_latency_ms: int | None
     # None for the default.
     spending_cap_usd: Decimal | None
+    reuse_answers: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,6 +121,8 @@ class RemainingCost:
     """What it takes to give an ended run the answers it misses."""
 
     answers: int
+    # How many of them the project has already, from other runs.
+    reused_answers: int
     expected_usd: Decimal
     # What the cap becomes if no one chooses another.
     spending_cap_usd: Decimal
@@ -125,17 +135,27 @@ class _Plan:
     """What a prompt version will do in a run."""
 
     connection: Connection
+    # For the answers that have to be bought.
     estimate: Estimate
+    reused_answers: int
 
     def columns(self) -> dict[str, Any]:
         return {
             "provider": self.connection.provider,
             "base_url": self.connection.base_url,
+            "estimated_reused_answers": self.reused_answers,
             "estimated_input_tokens": self.estimate.input_tokens,
             "estimated_output_tokens": self.estimate.output_tokens,
+            **self.answer_columns(),
             "output_basis": self.estimate.output_basis,
             "estimated_cost_usd": self.estimate.cost_usd,
             "highest_cost_usd": self.estimate.highest_cost_usd,
+        }
+
+    def answer_columns(self) -> dict[str, int]:
+        return {
+            "input_tokens_per_answer": self.estimate.input_tokens_per_answer,
+            "output_tokens_per_answer": self.estimate.output_tokens_per_answer,
         }
 
 
@@ -185,6 +205,7 @@ class RunService:
             setup.dataset_version_id,
             [versions[version_id] for version_id in sides.values()],
             setup.repeats,
+            reuse_since=oldest_reusable() if setup.reuse_answers else None,
         )
         expected = _total(chosen)
         run = Run(
@@ -192,6 +213,7 @@ class RunService:
             dataset_version_id=setup.dataset_version_id,
             repeats=setup.repeats,
             parallel_calls=setup.parallel_calls,
+            reuse_answers=setup.reuse_answers,
             max_average_cost_usd=setup.max_average_cost_usd,
             max_p95_latency_ms=setup.max_p95_latency_ms,
             spending_cap_usd=(
@@ -267,6 +289,7 @@ class RunService:
         if it's now expected to cost more, or wouldn't work any more.
         """
         run = await self._pending(session, project_id, run_id)
+        reuse_since = oldest_reusable() if run.reuse_answers else None
         rows = await self._versions(session, run_id)
         plans = await self._plan(
             session,
@@ -274,6 +297,7 @@ class RunService:
             run.dataset_version_id,
             [version for _, version in rows],
             run.repeats,
+            reuse_since=reuse_since,
         )
         # Planning takes a while, so only now keep others from starting it too.
         run = await self._pending(session, project_id, run_id, lock=True)
@@ -295,6 +319,7 @@ class RunService:
             )
         run.status = RunStatus.RUNNING
         run.started_at = utc_now()
+        run.reuse_since = reuse_since
         self._enqueue(session, run)
         await session.commit()
         return await self.get(session, project_id, run_id)
@@ -330,7 +355,9 @@ class RunService:
         self, session: AppSession, project_id: uuid.UUID, run_id: uuid.UUID
     ) -> RemainingCost:
         """Return what resuming an ended run is expected to cost."""
-        run, _, plans = await self._plan_rest(session, project_id, run_id)
+        run, _, plans = await self._plan_rest(
+            session, project_id, run_id, oldest_reusable()
+        )
         return _remaining_cost(run, plans)
 
     async def resume(
@@ -346,7 +373,8 @@ class RunService:
         Get the answers that an ended run misses, and the failed ones again. Refused
         if that's expected to cost more than what was confirmed, or than the cap.
         """
-        _, rows, plans = await self._plan_rest(session, project_id, run_id)
+        reuse_since = oldest_reusable()
+        _, rows, plans = await self._plan_rest(session, project_id, run_id, reuse_since)
         # Planning takes a while, so only now keep others from resuming it too.
         run = await self._ended(session, project_id, run_id, lock=True)
         rest = _remaining_cost(run, plans)
@@ -359,8 +387,8 @@ class RunService:
                 estimated_cost_usd=format(rest.expected_usd, "f"),
                 spending_cap_usd=format(cap, "f"),
             )
-        # Without answers to get, the run only has to be marked as completed.
-        if rest.answers and cap < rest.lowest_cap_usd:
+        # Without answers to buy, the cap doesn't matter.
+        if rest.answers > rest.reused_answers and cap < rest.lowest_cap_usd:
             raise APIError(
                 409,
                 "spending_cap_too_low",
@@ -373,8 +401,12 @@ class RunService:
             )
         )
         for (run_version, _), plan in zip(rows, plans, strict=True):
-            # Without any answers yet, the estimate is all there is to go by.
-            if plan and plan.estimate.answers == all_answers:
+            if plan is None:
+                continue
+            for name, value in plan.answer_columns().items():
+                setattr(run_version, name, value)
+            # The estimate is for the whole run, so it stays once there are answers.
+            if plan.estimate.answers + plan.reused_answers == all_answers:
                 for name, value in plan.columns().items():
                     setattr(run_version, name, value)
         run.estimated_cost_usd = sum(
@@ -385,6 +417,7 @@ class RunService:
         run.status = RunStatus.RUNNING
         run.stop_reason = None
         run.finished_at = None
+        run.reuse_since = reuse_since if run.reuse_answers else None
         await session.execute(
             delete(Result).where(Result.run_id == run_id, Result.error.is_not(None))
         )
@@ -497,7 +530,11 @@ class RunService:
         ).all()
 
     async def _plan_rest(
-        self, session: AppSession, project_id: uuid.UUID, run_id: uuid.UUID
+        self,
+        session: AppSession,
+        project_id: uuid.UUID,
+        run_id: uuid.UUID,
+        reuse_since: datetime,
     ) -> tuple[
         Run, Sequence[Row[tuple[RunVersion, PromptVersion]]], list[_Plan | None]
     ]:
@@ -513,6 +550,7 @@ class RunService:
             run.dataset_version_id,
             [version for _, version in rows],
             run.repeats,
+            reuse_since=reuse_since if run.reuse_answers else None,
             resumed=[run_version for run_version, _ in rows],
         )
         # A run that ended otherwise only has to be marked as completed.
@@ -573,6 +611,7 @@ class RunService:
         sides: Sequence[PromptVersion],
         repeats: int,
         *,
+        reuse_since: datetime | None,
         resumed: Sequence[RunVersion] | None = None,
     ) -> list[_Plan | None]:
         """
@@ -584,7 +623,28 @@ class RunService:
             await asyncio.to_thread(PromptMeasure, version.messages)
             for version in sides
         ]
+        connections = [
+            await session.scalar(
+                select(Connection).where(
+                    Connection.project_id == project_id,
+                    Connection.name == version.provider,
+                )
+            )
+            for version in sides
+        ]
+        call_keys = [
+            (
+                CallKeys(connection.provider, connection.base_url, version)
+                if connection
+                else None
+            )
+            for version, connection in zip(sides, connections, strict=True)
+        ]
+        run_id = resumed[0].run_id if resumed else None
         missing = [0] * len(sides)
+        reused = [0] * len(sides)
+        # How many saved answers are spoken for. Each serves only once.
+        taken: Counter[bytes] = Counter()
         next_position = 0
         while cases := (
             await session.execute(
@@ -598,9 +658,9 @@ class RunService:
             )
         ).all():
             answered = {}
-            if resumed is not None:
+            if run_id is not None:
                 answered = await self._count_answers(
-                    session, resumed[0].run_id, [case.id for case in cases]
+                    session, run_id, [case.id for case in cases]
                 )
             needed = [
                 (
@@ -610,13 +670,39 @@ class RunService:
                         repeats - answered.get((side, case.id), 0)
                         for side in range(len(sides))
                     ],
+                    [0] * len(sides),
                 )
                 for case in cases
             ]
-            for _, _, counts in needed:
+            for _, _, counts, _ in needed:
                 missing = [
                     total + count for total, count in zip(missing, counts, strict=True)
                 ]
+            if reuse_since is not None:
+                keys = await asyncio.to_thread(_find_keys, call_keys, cases)
+                saved = await saved_answer_service.count(
+                    session,
+                    project_id,
+                    {key for row in keys for key in row if key},
+                    since=reuse_since,
+                    run_id=run_id,
+                )
+                for (_, _, counts, reusing), row in zip(needed, keys, strict=True):
+                    # The versions take turns, as they do when the run is carried out.
+                    for turn, side in product(range(repeats), range(len(sides))):
+                        key = row[side]
+                        if (
+                            turn < counts[side] + reusing[side]
+                            and key in saved
+                            and taken[key] < saved[key]
+                        ):
+                            taken[key] += 1
+                            reusing[side] += 1
+                            counts[side] -= 1
+                    reused = [
+                        total + count
+                        for total, count in zip(reused, reusing, strict=True)
+                    ]
             await asyncio.to_thread(_measure, measures, needed)
             next_position = cases[-1].position + 1
 
@@ -626,7 +712,9 @@ class RunService:
                     session,
                     project_id,
                     version,
+                    connections[side],
                     measures[side],
+                    reused_answers=reused[side],
                     resumed=None if resumed is None else resumed[side],
                 )
                 if resumed is None or missing[side]
@@ -668,18 +756,14 @@ class RunService:
         session: AppSession,
         project_id: uuid.UUID,
         version: PromptVersion,
+        connection: Connection | None,
         measure: PromptMeasure,
         *,
+        reused_answers: int,
         resumed: RunVersion | None,
     ) -> _Plan | list[RunProblem]:
         """Return one version's plan, or what's wrong with it."""
         problems = measure.problems()
-        connection = await session.scalar(
-            select(Connection).where(
-                Connection.project_id == project_id,
-                Connection.name == version.provider,
-            )
-        )
         if connection is None:
             problems.append(
                 RunProblem(
@@ -732,7 +816,7 @@ class RunService:
             ),
             max_output_tokens=settings.max_output_tokens,
         )
-        return _Plan(connection, estimate)
+        return _Plan(connection, estimate, reused_answers)
 
     async def _past_output_tokens(
         self,
@@ -752,6 +836,7 @@ class RunService:
                 RunVersion.provider == connection.provider,
                 RunVersion.base_url.is_not_distinct_from(connection.base_url),
                 Result.output_tokens.is_not(None),
+                Result.reused_from_id.is_(None),
             )
             .order_by(Result.created_at.desc())
             .limit(PAST_ANSWERS)
@@ -777,12 +862,21 @@ def _runs(project_id: uuid.UUID) -> Select[tuple[Run, Dataset, int, int]]:
 
 def _measure(
     measures: Sequence[PromptMeasure],
-    cases: Sequence[tuple[int, dict[str, Any], Sequence[int]]],
+    cases: Sequence[tuple[int, dict[str, Any], Sequence[int], Sequence[int]]],
 ) -> None:
-    for position, values, needed in cases:
-        for measure, answers in zip(measures, needed, strict=True):
-            if answers:
-                measure.add(position, values, answers)
+    """Measure cases, each with how many answers to buy and to reuse for each side."""
+    for position, values, needed, reusing in cases:
+        for measure, answers, reused in zip(measures, needed, reusing, strict=True):
+            if answers or reused:
+                measure.add(position, values, answers, reused)
+
+
+def _find_keys(
+    call_keys: Sequence[CallKeys | None],
+    cases: Sequence[Row[tuple[uuid.UUID, int, dict[str, Any]]]],
+) -> list[list[bytes | None]]:
+    """Return the key of each case's call, for each side."""
+    return [[keys and keys.find(case.input) for keys in call_keys] for case in cases]
 
 
 def _remaining_cost(run: Run, plans: Sequence[_Plan | None]) -> RemainingCost:
@@ -792,7 +886,10 @@ def _remaining_cost(run: Run, plans: Sequence[_Plan | None]) -> RemainingCost:
     if run.has_default_cap:
         cap = max(cap, spent + _default_cap(expected))
     return RemainingCost(
-        answers=sum(plan.estimate.answers for plan in plans if plan),
+        answers=sum(
+            plan.estimate.answers + plan.reused_answers for plan in plans if plan
+        ),
+        reused_answers=sum(plan.reused_answers for plan in plans if plan),
         expected_usd=expected,
         spending_cap_usd=cap,
         # With as many decimal places as a request can have.

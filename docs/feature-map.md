@@ -89,7 +89,7 @@ Python, FastAPI, PostgreSQL, Redis.
 - [x] **B6.4 Parallel execution** `Alpha`: cases × versions × repeats, three repeats by default, with a parallel-call limit.
 - [x] **B6.5 Retries** `Alpha`: temporary errors retry up to three times.
 - [x] **B6.6 Resume and cancel** `Alpha`: one result per run, version, case, and repeat, so resuming never duplicates.
-- [ ] **B6.7 Caching** `Alpha`: reuses identical calls, while keeping the repeats within a run independent.
+- [x] **B6.7 Caching** `Alpha`: reuses identical calls, while keeping the repeats within a run independent.
 - [ ] **B6.8 Repeat a past run** `Alpha`: same prompt, model, and settings.
 - [ ] **B6.9 Runs across several servers** `Later`
 - [ ] **B6.10 Public benchmarks** `R4`: two first, then more.

@@ -4725,6 +4725,11 @@
             "title": "Answers",
             "description": "How many are missing, including the failed ones."
           },
+          "reusedAnswers": {
+            "type": "integer",
+            "title": "Reusedanswers",
+            "description": "How many of them don't have to be bought again."
+          },
           "estimatedCostUsd": {
             "type": "string",
             "title": "Estimatedcostusd"
@@ -4743,6 +4748,7 @@
         "type": "object",
         "required": [
           "answers",
+          "reusedAnswers",
           "estimatedCostUsd",
           "spendingCapUsd",
           "lowestCapUsd"
@@ -4759,6 +4765,11 @@
           "repeat": {
             "type": "integer",
             "title": "Repeat"
+          },
+          "reused": {
+            "type": "boolean",
+            "title": "Reused",
+            "description": "Whether it comes from an earlier run. It keeps its cost and response time, but this run didn't pay for it."
           },
           "answer": {
             "anyOf": [
@@ -4856,6 +4867,7 @@
         "required": [
           "id",
           "repeat",
+          "reused",
           "answer",
           "stopReason",
           "error",
@@ -4921,6 +4933,12 @@
             "title": "Parallelcalls",
             "description": "The most calls at the same time.",
             "default": 20
+          },
+          "reuseAnswers": {
+            "type": "boolean",
+            "title": "Reuseanswers",
+            "description": "Use the project's answers to the same calls from the last 7 days, instead of buying them again.",
+            "default": true
           },
           "maxAverageCostUsd": {
             "anyOf": [
@@ -5050,6 +5068,10 @@
             "type": "integer",
             "title": "Parallelcalls"
           },
+          "reuseAnswers": {
+            "type": "boolean",
+            "title": "Reuseanswers"
+          },
           "maxAverageCostUsd": {
             "anyOf": [
               {
@@ -5142,6 +5164,7 @@
           "caseCount",
           "repeats",
           "parallelCalls",
+          "reuseAnswers",
           "maxAverageCostUsd",
           "maxP95LatencyMs",
           "spendingCapUsd",
@@ -5411,6 +5434,11 @@
             "type": "string",
             "title": "Model"
           },
+          "estimatedReusedAnswers": {
+            "type": "integer",
+            "title": "Estimatedreusedanswers",
+            "description": "How many answers the project was expected to have already. The rest of the estimate is for the others."
+          },
           "estimatedInputTokens": {
             "type": "integer",
             "title": "Estimatedinputtokens"
@@ -5448,6 +5476,7 @@
           "number",
           "connection",
           "model",
+          "estimatedReusedAnswers",
           "estimatedInputTokens",
           "estimatedOutputTokens",
           "outputBasis",

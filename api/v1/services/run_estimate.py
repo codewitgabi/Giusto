@@ -52,11 +52,14 @@ class RunProblem:
 
 @dataclass(frozen=True, slots=True)
 class Estimate:
-    """For all of a version's answers in a run."""
+    """For all of a version's answers in a run that have to be bought."""
 
     answers: int
     input_tokens: int
     output_tokens: int
+    # Also given if none has to be bought.
+    input_tokens_per_answer: int
+    output_tokens_per_answer: int
     output_basis: OutputBasis
     cost_usd: Decimal
     # None if the prompt doesn't limit its output.
@@ -94,6 +97,12 @@ class _Found:
             self.first.append(position)
 
 
+def _average(counts: Counter[int]) -> int:
+    """Return the average of numbers that each occur this often, rounded up."""
+    total = sum(number * count for number, count in counts.items())
+    return -(-total // max(counts.total(), 1))
+
+
 class PromptMeasure:
     """Measures a prompt as each test case would fill it in."""
 
@@ -116,14 +125,21 @@ class PromptMeasure:
             self._weight += size.weight
             if size.is_blank:
                 self._only_variables.append(set(names))
-        # How many answers need a prompt with each number of tokens.
+        # How many new answers need a prompt with each number of tokens.
         self.input_tokens: Counter[int] = Counter()
+        self._reused_input_tokens: Counter[int] = Counter()
         self._missing: dict[str, _Found] = {name: _Found() for name in self._uses}
         self._blank = _Found()
         self._too_long = _Found()
 
-    def add(self, position: int, values: Mapping[str, Any], answers: int = 1) -> None:
-        """Measure a case, which needs this many answers."""
+    def add(
+        self,
+        position: int,
+        values: Mapping[str, Any],
+        answers: int = 1,
+        reused_answers: int = 0,
+    ) -> None:
+        """Measure a case, which needs this many new answers, and reuses others."""
         missing = [name for name in self._uses if name not in values]
         for name in missing:
             self._missing[name].add(position)
@@ -144,7 +160,11 @@ class PromptMeasure:
         if characters > MAX_PROMPT_CHARACTERS:
             self._too_long.add(position)
             return
-        self.input_tokens[weight // CHARACTERS_PER_TOKEN] += answers
+        size = weight // CHARACTERS_PER_TOKEN
+        if answers:
+            self.input_tokens[size] += answers
+        if reused_answers:
+            self._reused_input_tokens[size] += reused_answers
 
     def problems(self) -> list[RunProblem]:
         found = [
@@ -179,7 +199,7 @@ class PromptMeasure:
         past_output_tokens: int | None,
         max_output_tokens: int | None,
     ) -> Estimate:
-        """Return the cost of the answers measured. Slow, so call it in a thread."""
+        """Return the cost of the new answers. Slow, so call it in a thread."""
         if past_output_tokens is not None:
             basis, output = OutputBasis.PAST_ANSWERS, past_output_tokens
         else:
@@ -202,6 +222,11 @@ class PromptMeasure:
             answers=answers,
             input_tokens=sum(size * count for size, count in self.input_tokens.items()),
             output_tokens=output * answers,
+            # Those that are reused say something only if there are no others.
+            input_tokens_per_answer=_average(
+                self.input_tokens or self._reused_input_tokens
+            ),
+            output_tokens_per_answer=output,
             output_basis=basis,
             cost_usd=total(output),
             highest_cost_usd=(

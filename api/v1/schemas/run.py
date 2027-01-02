@@ -66,6 +66,13 @@ class RunCreate(CamelModel):
     parallel_calls: Annotated[
         int, Field(ge=1, le=50, description="The most calls at the same time.")
     ] = 20
+    reuse_answers: Annotated[
+        bool,
+        Field(
+            description="Use the project's answers to the same calls from the last 7 "
+            "days, instead of buying them again."
+        ),
+    ] = True
     max_average_cost_usd: (
         Annotated[
             PositiveUsd,
@@ -106,6 +113,13 @@ class RunVersionOut(CamelModel):
     number: int
     connection: str
     model: str
+    estimated_reused_answers: Annotated[
+        int,
+        Field(
+            description="How many answers the project was expected to have already. The "
+            "rest of the estimate is for the others."
+        ),
+    ]
     estimated_input_tokens: int
     estimated_output_tokens: int
     output_basis: Annotated[
@@ -146,6 +160,7 @@ class RunOut(CamelModel):
     case_count: int
     repeats: int
     parallel_calls: int
+    reuse_answers: bool
     max_average_cost_usd: Money | None
     max_p95_latency_ms: int | None
     spending_cap_usd: Money
@@ -183,6 +198,9 @@ class RunStart(CamelModel):
 class RemainingCostOut(CamelModel):
     answers: Annotated[
         int, Field(description="How many are missing, including the failed ones.")
+    ]
+    reused_answers: Annotated[
+        int, Field(description="How many of them don't have to be bought again.")
     ]
     estimated_cost_usd: Money
     spending_cap_usd: Annotated[
@@ -230,6 +248,13 @@ class ResultOut(CamelModel):
 
     id: uuid.UUID
     repeat: int
+    reused: Annotated[
+        bool,
+        Field(
+            description="Whether it comes from an earlier run. It keeps its cost and "
+            "response time, but this run didn't pay for it."
+        ),
+    ]
     answer: str | None
     stop_reason: Annotated[
         StopReason | None,

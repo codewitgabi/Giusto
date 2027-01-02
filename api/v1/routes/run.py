@@ -60,6 +60,7 @@ def _to_version_out(side: RunSide) -> RunVersionOut:
         number=side.number,
         connection=side.connection,
         model=side.model,
+        estimated_reused_answers=planned.estimated_reused_answers,
         estimated_input_tokens=planned.estimated_input_tokens,
         estimated_output_tokens=planned.estimated_output_tokens,
         output_basis=planned.output_basis,
@@ -88,6 +89,7 @@ def _to_run_out(details: RunDetails) -> RunOut:
         case_count=details.case_count,
         repeats=run.repeats,
         parallel_calls=run.parallel_calls,
+        reuse_answers=run.reuse_answers,
         max_average_cost_usd=run.max_average_cost_usd,
         max_p95_latency_ms=run.max_p95_latency_ms,
         spending_cap_usd=run.spending_cap_usd,
@@ -240,6 +242,7 @@ async def get_remaining_cost(
         "Cost estimated",
         RemainingCostOut(
             answers=rest.answers,
+            reused_answers=rest.reused_answers,
             estimated_cost_usd=rest.expected_usd,
             spending_cap_usd=rest.spending_cap_usd,
             lowest_cap_usd=rest.lowest_cap_usd,

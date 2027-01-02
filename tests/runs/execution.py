@@ -11,7 +11,6 @@ from api.v1.models import Job, Result
 from api.v1.services.jobs import job_service
 from tests.providers.replies import openai_reply
 from tests.runs.steps import (
-    CONNECTION,
     create_dataset,
     create_prompt,
     runs_path,
@@ -69,15 +68,16 @@ async def set_up(
     cases=2,
     new="new {{q}}",
     same=False,
-    current_connection=CONNECTION,
+    current_changes=None,
+    inputs=None,
     **changes,
 ) -> dict:
     """Set up a run, which can compare a prompt with itself."""
     dataset_id = await create_dataset(
-        session, project, [{"q": str(n)} for n in range(cases)]
+        session, project, inputs or [{"q": str(n)} for n in range(cases)]
     )
     current = await create_prompt(
-        session, project, "current {{q}}", provider=current_connection
+        session, project, "current {{q}}", **(current_changes or {})
     )
     response = await set_up_run(
         client,

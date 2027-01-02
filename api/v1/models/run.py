@@ -9,6 +9,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKeyConstraint,
     Index,
+    LargeBinary,
     Numeric,
     String,
     Text,
@@ -113,6 +114,11 @@ class Run(UUIDPrimaryKeyMixin, ProjectMixin, TimestampMixin, Base):
     # score's own units: 0.05 is 5 percentage points of a pass rate.
     tolerance: Mapped[Decimal] = mapped_column(Numeric(18, 9), default=Decimal("0.05"))
     parallel_calls: Mapped[int] = mapped_column(default=20)
+    # Whether it may use the project's recent answers to the same calls.
+    reuse_answers: Mapped[bool] = mapped_column(default=True)
+    # How old those may be. It's set when someone confirms the cost, so that answers
+    # which were counted on don't become too old while the run goes on.
+    reuse_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     # Limits on the new version that the verdict checks: what an answer costs on
     # average, and how soon 95% of them arrive. Null means no limit.
@@ -158,9 +164,14 @@ class RunVersion(UUIDPrimaryKeyMixin, ProjectMixin, Base):
     provider: Mapped[Provider] = mapped_column(text_enum(Provider, name="provider"))
     base_url: Mapped[str | None] = mapped_column(String(500))
 
-    # What was expected of all this version's answers.
+    # How many answers were expected to be reused. The rest of the estimate is only for
+    # the others.
+    estimated_reused_answers: Mapped[int] = mapped_column(default=0)
     estimated_input_tokens: Mapped[int] = mapped_column(BigInteger)
     estimated_output_tokens: Mapped[int] = mapped_column(BigInteger)
+    # The expected length of one answer, which also holds if all are to be reused.
+    input_tokens_per_answer: Mapped[int] = mapped_column(BigInteger, default=0)
+    output_tokens_per_answer: Mapped[int] = mapped_column(BigInteger, default=0)
     output_basis: Mapped[OutputBasis] = mapped_column(
         text_enum(OutputBasis, name="output_basis")
     )
@@ -218,6 +229,21 @@ class Result(UUIDPrimaryKeyMixin, ProjectMixin, CreatedAtMixin, Base):
         CheckConstraint(
             "num_nonnulls(answer, error) = 1", name="either_answer_or_error"
         ),
+        # Keeps the answers within a run independent of each other.
+        Index(
+            "uq_results_reused_from",
+            "run_id",
+            "reused_from_id",
+            unique=True,
+            postgresql_where=text("reused_from_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_results_reusable",
+            "project_id",
+            "call_key",
+            "created_at",
+            postgresql_where=text("error IS NULL AND reused_from_id IS NULL"),
+        ),
     )
 
     run_id: Mapped[uuid.UUID]
@@ -225,6 +251,11 @@ class Result(UUIDPrimaryKeyMixin, ProjectMixin, CreatedAtMixin, Base):
     dataset_version_id: Mapped[uuid.UUID]
     test_case_id: Mapped[uuid.UUID] = mapped_column(index=True)
     repeat: Mapped[int]
+    # A hash of everything that the call asked, and of whom.
+    call_key: Mapped[bytes | None] = mapped_column(LargeBinary(32))
+    # The result that this is a copy of. There's no foreign key, as that one can be
+    # deleted with its run.
+    reused_from_id: Mapped[uuid.UUID | None]
     answer: Mapped[str | None] = mapped_column(Text)
     # Null without an answer. It's how a cut-off answer can be told from a whole one.
     stop_reason: Mapped[StopReason | None] = mapped_column(
@@ -238,6 +269,10 @@ class Result(UUIDPrimaryKeyMixin, ProjectMixin, CreatedAtMixin, Base):
     # Null with an answer if the service didn't say how many tokens it used.
     cost_usd: Mapped[Decimal | None] = mapped_column(TOTAL_USD)
     latency_ms: Mapped[int | None]
+
+    @property
+    def reused(self) -> bool:
+        return self.reused_from_id is not None
 
 
 class Score(UUIDPrimaryKeyMixin, ProjectMixin, CreatedAtMixin, Base):
