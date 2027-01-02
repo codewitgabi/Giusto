@@ -2,8 +2,8 @@
 Fixtures for the integration tests, which run the real app against real
 PostgreSQL and Redis databases. Only third parties are ever faked.
 
-``TEST_DATABASE_URL`` and ``TEST_REDIS_URL`` name the databases. Migrations are
-applied once per run, and both are emptied before each test.
+``TEST_DATABASE_URL`` and ``TEST_REDIS_URL`` name the databases. The tables are created
+anew once per run, and both databases are emptied before each test.
 """
 
 import asyncio
@@ -20,6 +20,7 @@ import httpx2
 from dotenv import dotenv_values
 from httpx import ASGITransport, AsyncClient
 from redis.asyncio.connection import parse_url
+from sqlalchemy import text
 from sqlalchemy.engine import make_url
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -69,9 +70,26 @@ def _use_test_databases() -> None:
 _use_test_databases()
 
 
+async def _drop_tables() -> None:
+    """
+    Remove everything from the test database. Otherwise a migration that was edited
+    after an earlier run would count as applied, and its changes would be missing.
+    """
+    from api.database import db
+
+    await db.connect()
+    try:
+        async with db.get_engine().begin() as connection:
+            await connection.execute(text("DROP SCHEMA public CASCADE"))
+            await connection.execute(text("CREATE SCHEMA public"))
+    finally:
+        await db.disconnect()
+
+
 @pytest_asyncio.fixture(scope="session")
 async def app():
     """The migrated, started app, shared by the whole run."""
+    await _drop_tables()
     # Alembic's env.py starts its own event loop, so it needs its own thread.
     alembic_config = AlembicConfig(str(ROOT_DIR / "alembic.ini"))
     await asyncio.to_thread(command.upgrade, alembic_config, "head")
