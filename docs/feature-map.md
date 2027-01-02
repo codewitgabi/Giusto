@@ -97,8 +97,8 @@ Python, FastAPI, PostgreSQL, Redis.
 
 ### B7. Scorers
 
-- [ ] **B7.1 Scorer interface** `Alpha`: versioned; returns a value and a reason; works on both results and traces.
-- [ ] **B7.2 Code checks** `Alpha`: exact, contains, regex, and JSON schema.
+- [x] **B7.1 Scorer interface** `Alpha`: versioned; returns a value and a reason; works on both results and traces.
+- [x] **B7.2 Code checks** `Alpha`: exact, contains, regex, and JSON schema.
 - [ ] **B7.3 AI judge** `Alpha`: custom pass/fail rubric with a chosen judge model.
 - [ ] **B7.4 Answer relevance** `Launch`
 - [ ] **B7.5 Source support** `Launch`

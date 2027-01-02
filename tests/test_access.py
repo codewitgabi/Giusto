@@ -29,10 +29,12 @@ FOR_API_KEYS = {
     "cancelRun",
     "createPrompt",
     "createRun",
+    "createScorer",
     "getProject",
     "getPromptVersion",
     "getRemainingCost",
     "getRun",
+    "getScorerVersion",
     "listAnswers",
     "listDatasetVersions",
     "listDatasets",
@@ -40,11 +42,15 @@ FOR_API_KEYS = {
     "listPromptVersions",
     "listPrompts",
     "listRuns",
+    "listScorerVersions",
+    "listScorers",
     "listTestCases",
     "repeatRun",
     "resumeRun",
     "savePromptVersion",
+    "saveScorerVersion",
     "startRun",
+    "tryScorer",
     "uploadDataset",
     "uploadDatasetVersion",
     "watchRunProgress",
@@ -56,10 +62,15 @@ PROMPT = {
     "model": "gpt-6-luna",
 }
 
+CONFIG = {"kind": "contains", "text": "sorry"}
+
 # What an operation needs to succeed, besides its path.
 REQUESTS = {
     "createPrompt": {"json": {"name": "New", **PROMPT}},
     "savePromptVersion": {"json": {"baseVersion": 1, **PROMPT}},
+    "createScorer": {"json": {"name": "New", "config": CONFIG}},
+    "saveScorerVersion": {"json": {"baseVersion": 1, "config": CONFIG}},
+    "tryScorer": {"json": {"config": CONFIG, "answer": "Hi"}},
     "editDataset": {"json": {"baseVersion": 1, "add": [{"input": {"q": "Hi"}}]}},
     "resumeRun": {"json": {"confirmedCostUsd": "100", "spendingCapUsd": "100"}},
     "startRun": {"json": {"confirmedCostUsd": "100"}},
@@ -154,6 +165,7 @@ async def real_ids(session) -> dict[str, str]:
         "prompt_id": str(workspace.prompt_version.prompt_id),
         "prompt_version_id": str(workspace.prompt_version.id),
         "run_id": str(workspace.run.id),
+        "scorer_id": str(workspace.scorer_version.scorer_id),
     }
 
 

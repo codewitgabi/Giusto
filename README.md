@@ -4,7 +4,7 @@ Giusto tests, monitors, and improves AI features, and gives each release a clear
 verdict: **ship**, **don't ship**, or **not enough evidence**.
 
 It's in early development: so far the API has accounts, private projects, model
-connections, datasets, and prompts, and the Python SDK is an empty package. The
+connections, datasets, prompts, scorers, and runs, and the Python SDK is an empty package. The
 [feature map](docs/feature-map.md) lists what's planned and in what order.
 
 | Path | Contents |
@@ -179,6 +179,33 @@ the braces themselves. After a real backslash, as in a Windows path, write two:
 `C:\docs\\{{file}}`. An input is never read as a template. Models follow system
 messages more closely, so keep inputs you don't trust, such as what customers write, out
 of them.
+
+## Scorers
+
+A scorer decides whether an answer passes. Create one with
+`POST /api/v1/projects/{project_id}/scorers`, and try one on an example first with
+`POST .../scorers/try`, which saves nothing. Like prompts, scorers have versions that
+never change.
+
+```json
+{
+  "name": "Valid order",
+  "config": {
+    "kind": "json_schema",
+    "schema": { "type": "object", "required": ["orderId"] }
+  }
+}
+```
+
+| Kind | Passes if the answer | Options |
+| --- | --- | --- |
+| `exact` | is the text | `text`, `ignoreCase` |
+| `contains` | has the text in it | `text`, `ignoreCase` |
+| `regex` | matches the pattern, anywhere | `pattern`, `ignoreCase` |
+| `json_schema` | is JSON that fits the schema | `schema`, `allowCodeBlock` |
+
+Without `text`, the first two use each test case's expected value. A check that takes
+longer than a second is stopped, and gives an error and not a fail.
 
 ## Runs
 

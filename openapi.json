@@ -2403,6 +2403,586 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/scorers": {
+      "get": {
+        "tags": [
+          "Scorers"
+        ],
+        "summary": "List a project's scorers",
+        "operationId": "listScorers",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_list_ScorerListed__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Scorers"
+        ],
+        "summary": "Create a scorer with its first version",
+        "description": "It answers 422 `invalid_scorer` if its pattern or schema can't be used.",
+        "operationId": "createScorer",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScorerCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_ScorerCreated_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/scorers/try": {
+      "post": {
+        "tags": [
+          "Scorers"
+        ],
+        "summary": "Score an example answer, without saving anything",
+        "operationId": "tryScorer",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScorerTry"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_ScoreOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/scorers/{scorer_id}": {
+      "patch": {
+        "tags": [
+          "Scorers"
+        ],
+        "summary": "Rename a scorer",
+        "operationId": "renameScorer",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "scorer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Scorer Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScorerUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_ScorerOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Scorers"
+        ],
+        "summary": "Delete a scorer and its versions",
+        "description": "Refused once a run has used it, because its scores refer to it.",
+        "operationId": "removeScorer",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "scorer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Scorer Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_NoneType_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/scorers/{scorer_id}/versions": {
+      "get": {
+        "tags": [
+          "Scorers"
+        ],
+        "summary": "List a scorer's versions, newest first",
+        "operationId": "listScorerVersions",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "scorer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Scorer Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_list_ScorerVersionListed__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Scorers"
+        ],
+        "summary": "Save a scorer's next version",
+        "description": "Send the whole config, as versions never change. It answers 409\n`version_outdated` if the scorer has a newer version than `baseVersion`.",
+        "operationId": "saveScorerVersion",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "scorer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Scorer Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScorerVersionSave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_ScorerVersionSaved_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/scorers/{scorer_id}/versions/{number}": {
+      "get": {
+        "tags": [
+          "Scorers"
+        ],
+        "summary": "Get a version of a scorer",
+        "operationId": "getScorerVersion",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "scorer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Scorer Id"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Number"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_ScorerVersionOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/runs": {
       "post": {
         "tags": [
@@ -3629,6 +4209,80 @@
         ],
         "title": "ConnectionSave"
       },
+      "ContainsCheck-Input": {
+        "properties": {
+          "text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100000,
+                "pattern": "\\S"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text",
+            "description": "Without it, each test case's expected value is used."
+          },
+          "ignoreCase": {
+            "type": "boolean",
+            "title": "Ignorecase",
+            "description": "Treat capitals and small letters as the same.",
+            "default": false
+          },
+          "kind": {
+            "type": "string",
+            "const": "contains",
+            "title": "Kind"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "ContainsCheck",
+        "description": "Passes if the text, or an expected number, is somewhere in the answer."
+      },
+      "ContainsCheck-Output": {
+        "properties": {
+          "text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100000,
+                "pattern": "\\S"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text",
+            "description": "Without it, each test case's expected value is used."
+          },
+          "ignoreCase": {
+            "type": "boolean",
+            "title": "Ignorecase",
+            "description": "Treat capitals and small letters as the same.",
+            "default": false
+          },
+          "kind": {
+            "type": "string",
+            "const": "contains",
+            "title": "Kind"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text",
+          "ignoreCase",
+          "kind"
+        ],
+        "title": "ContainsCheck",
+        "description": "Passes if the text, or an expected number, is somewhere in the answer."
+      },
       "DatasetEdit": {
         "properties": {
           "baseVersion": {
@@ -3858,6 +4512,80 @@
         "title": "ErrorResponse",
         "description": "``error`` is a stable code. Some codes come with extra fields."
       },
+      "ExactCheck-Input": {
+        "properties": {
+          "text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100000,
+                "pattern": "\\S"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text",
+            "description": "Without it, each test case's expected value is used."
+          },
+          "ignoreCase": {
+            "type": "boolean",
+            "title": "Ignorecase",
+            "description": "Treat capitals and small letters as the same.",
+            "default": false
+          },
+          "kind": {
+            "type": "string",
+            "const": "exact",
+            "title": "Kind"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "ExactCheck",
+        "description": "Passes if the answer is the text. Spaces around it don't count. An expected value\nthat isn't text is compared as JSON."
+      },
+      "ExactCheck-Output": {
+        "properties": {
+          "text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100000,
+                "pattern": "\\S"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text",
+            "description": "Without it, each test case's expected value is used."
+          },
+          "ignoreCase": {
+            "type": "boolean",
+            "title": "Ignorecase",
+            "description": "Treat capitals and small letters as the same.",
+            "default": false
+          },
+          "kind": {
+            "type": "string",
+            "const": "exact",
+            "title": "Kind"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text",
+          "ignoreCase",
+          "kind"
+        ],
+        "title": "ExactCheck",
+        "description": "Passes if the answer is the text. Spaces around it don't count. An expected value\nthat isn't text is compared as JSON."
+      },
       "FieldError": {
         "properties": {
           "field": {
@@ -4071,6 +4799,65 @@
         ],
         "title": "InvalidRunResponse",
         "description": "The error is `invalid_run`, with each thing that keeps the run from starting, or\n`validation_failed`, with each field that isn't valid."
+      },
+      "JsonSchemaCheck-Input": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "json_schema",
+            "title": "Kind"
+          },
+          "schema": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Schema",
+            "description": "At most 50,000 characters, without `unevaluatedProperties` or `unevaluatedItems`. `format` isn't checked, and it can't refer to other schemas."
+          },
+          "allowCodeBlock": {
+            "type": "boolean",
+            "title": "Allowcodeblock",
+            "description": "Accept JSON inside a Markdown code block, which an app that reads the answer directly wouldn't.",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "schema"
+        ],
+        "title": "JsonSchemaCheck",
+        "description": "Passes if the answer is JSON that fits a schema."
+      },
+      "JsonSchemaCheck-Output": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "json_schema",
+            "title": "Kind"
+          },
+          "schema": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Schema",
+            "description": "At most 50,000 characters, without `unevaluatedProperties` or `unevaluatedItems`. `format` isn't checked, and it can't refer to other schemas."
+          },
+          "allowCodeBlock": {
+            "type": "boolean",
+            "title": "Allowcodeblock",
+            "description": "Accept JSON inside a Markdown code block, which an app that reads the answer directly wouldn't.",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "schema",
+          "allowCodeBlock"
+        ],
+        "title": "JsonSchemaCheck",
+        "description": "Passes if the answer is JSON that fits a schema."
       },
       "ModelOut": {
         "properties": {
@@ -4801,6 +5588,65 @@
         ],
         "title": "Reasoning",
         "description": "How much a model thinks before it answers. Few models accept every level."
+      },
+      "RegexCheck-Input": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "regex",
+            "title": "Kind"
+          },
+          "pattern": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Pattern",
+            "description": "Passes if it matches anywhere in the answer, which can have 200,000 characters. Put it between `^` and `$` to match all of it."
+          },
+          "ignoreCase": {
+            "type": "boolean",
+            "title": "Ignorecase",
+            "description": "Treat capitals and small letters as the same.",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "pattern"
+        ],
+        "title": "RegexCheck"
+      },
+      "RegexCheck-Output": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "regex",
+            "title": "Kind"
+          },
+          "pattern": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Pattern",
+            "description": "Passes if it matches anywhere in the answer, which can have 200,000 characters. Put it between `^` and `$` to match all of it."
+          },
+          "ignoreCase": {
+            "type": "boolean",
+            "title": "Ignorecase",
+            "description": "Treat capitals and small letters as the same.",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "pattern",
+          "ignoreCase"
+        ],
+        "title": "RegexCheck"
       },
       "RemainingCostOut": {
         "properties": {
@@ -5605,6 +6451,375 @@
         ],
         "title": "RunWarning"
       },
+      "ScoreOut": {
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value",
+            "description": "1 if the answer passes, and 0 if it fails."
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScoringErrorCode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why there's no score. It isn't a fail."
+          }
+        },
+        "type": "object",
+        "required": [
+          "value",
+          "reason",
+          "error"
+        ],
+        "title": "ScoreOut",
+        "description": "Either a value with its reason, or an error."
+      },
+      "ScorerCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "config": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExactCheck-Input"
+              },
+              {
+                "$ref": "#/components/schemas/ContainsCheck-Input"
+              },
+              {
+                "$ref": "#/components/schemas/RegexCheck-Input"
+              },
+              {
+                "$ref": "#/components/schemas/JsonSchemaCheck-Input"
+              }
+            ],
+            "title": "Config",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "contains": "#/components/schemas/ContainsCheck-Input",
+                "exact": "#/components/schemas/ExactCheck-Input",
+                "json_schema": "#/components/schemas/JsonSchemaCheck-Input",
+                "regex": "#/components/schemas/RegexCheck-Input"
+              }
+            }
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "config"
+        ],
+        "title": "ScorerCreate"
+      },
+      "ScorerCreated": {
+        "properties": {
+          "scorer": {
+            "$ref": "#/components/schemas/ScorerOut"
+          },
+          "version": {
+            "$ref": "#/components/schemas/ScorerVersionOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scorer",
+          "version"
+        ],
+        "title": "ScorerCreated"
+      },
+      "ScorerListed": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Createdat"
+          },
+          "lastVersion": {
+            "$ref": "#/components/schemas/ScorerVersionListed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "createdAt",
+          "lastVersion"
+        ],
+        "title": "ScorerListed"
+      },
+      "ScorerOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "createdAt"
+        ],
+        "title": "ScorerOut"
+      },
+      "ScorerTry": {
+        "properties": {
+          "config": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExactCheck-Input"
+              },
+              {
+                "$ref": "#/components/schemas/ContainsCheck-Input"
+              },
+              {
+                "$ref": "#/components/schemas/RegexCheck-Input"
+              },
+              {
+                "$ref": "#/components/schemas/JsonSchemaCheck-Input"
+              }
+            ],
+            "title": "Config",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "contains": "#/components/schemas/ContainsCheck-Input",
+                "exact": "#/components/schemas/ExactCheck-Input",
+                "json_schema": "#/components/schemas/JsonSchemaCheck-Input",
+                "regex": "#/components/schemas/RegexCheck-Input"
+              }
+            }
+          },
+          "answer": {
+            "type": "string",
+            "title": "Answer",
+            "description": "An example of a model's answer."
+          },
+          "expected": {
+            "title": "Expected",
+            "description": "What a test case would expect, if anything."
+          }
+        },
+        "type": "object",
+        "required": [
+          "config",
+          "answer"
+        ],
+        "title": "ScorerTry"
+      },
+      "ScorerUpdate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "ScorerUpdate"
+      },
+      "ScorerVersionListed": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "kind",
+          "createdAt"
+        ],
+        "title": "ScorerVersionListed"
+      },
+      "ScorerVersionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "config": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExactCheck-Output"
+              },
+              {
+                "$ref": "#/components/schemas/ContainsCheck-Output"
+              },
+              {
+                "$ref": "#/components/schemas/RegexCheck-Output"
+              },
+              {
+                "$ref": "#/components/schemas/JsonSchemaCheck-Output"
+              }
+            ],
+            "title": "Config",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "contains": "#/components/schemas/ContainsCheck-Output",
+                "exact": "#/components/schemas/ExactCheck-Output",
+                "json_schema": "#/components/schemas/JsonSchemaCheck-Output",
+                "regex": "#/components/schemas/RegexCheck-Output"
+              }
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "config",
+          "createdAt"
+        ],
+        "title": "ScorerVersionOut"
+      },
+      "ScorerVersionSave": {
+        "properties": {
+          "baseVersion": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Baseversion",
+            "description": "The last version, which this one changes."
+          },
+          "config": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExactCheck-Input"
+              },
+              {
+                "$ref": "#/components/schemas/ContainsCheck-Input"
+              },
+              {
+                "$ref": "#/components/schemas/RegexCheck-Input"
+              },
+              {
+                "$ref": "#/components/schemas/JsonSchemaCheck-Input"
+              }
+            ],
+            "title": "Config",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "contains": "#/components/schemas/ContainsCheck-Input",
+                "exact": "#/components/schemas/ExactCheck-Input",
+                "json_schema": "#/components/schemas/JsonSchemaCheck-Input",
+                "regex": "#/components/schemas/RegexCheck-Input"
+              }
+            }
+          }
+        },
+        "type": "object",
+        "required": [
+          "baseVersion",
+          "config"
+        ],
+        "title": "ScorerVersionSave"
+      },
+      "ScorerVersionSaved": {
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/ScorerVersionOut"
+          },
+          "isNew": {
+            "type": "boolean",
+            "title": "Isnew",
+            "description": "False if the last version was the same, and is returned."
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "isNew"
+        ],
+        "title": "ScorerVersionSaved"
+      },
+      "ScoringErrorCode": {
+        "type": "string",
+        "enum": [
+          "timed_out",
+          "too_complex",
+          "answer_too_long",
+          "expected_missing",
+          "expected_unusable"
+        ],
+        "title": "ScoringErrorCode",
+        "description": "Why there's no score, which is never the same as a fail."
+      },
       "SignInRequest": {
         "properties": {
           "email": {
@@ -6128,6 +7343,151 @@
         ],
         "title": "SuccessResponse[RunPage]"
       },
+      "SuccessResponse_ScoreOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "status_code": {
+            "type": "integer",
+            "title": "Status Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ScoreOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "status_code",
+          "message",
+          "data"
+        ],
+        "title": "SuccessResponse[ScoreOut]"
+      },
+      "SuccessResponse_ScorerCreated_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "status_code": {
+            "type": "integer",
+            "title": "Status Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ScorerCreated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "status_code",
+          "message",
+          "data"
+        ],
+        "title": "SuccessResponse[ScorerCreated]"
+      },
+      "SuccessResponse_ScorerOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "status_code": {
+            "type": "integer",
+            "title": "Status Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ScorerOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "status_code",
+          "message",
+          "data"
+        ],
+        "title": "SuccessResponse[ScorerOut]"
+      },
+      "SuccessResponse_ScorerVersionOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "status_code": {
+            "type": "integer",
+            "title": "Status Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ScorerVersionOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "status_code",
+          "message",
+          "data"
+        ],
+        "title": "SuccessResponse[ScorerVersionOut]"
+      },
+      "SuccessResponse_ScorerVersionSaved_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "status_code": {
+            "type": "integer",
+            "title": "Status Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ScorerVersionSaved"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "status_code",
+          "message",
+          "data"
+        ],
+        "title": "SuccessResponse[ScorerVersionSaved]"
+      },
       "SuccessResponse_TestCasePage_": {
         "properties": {
           "success": {
@@ -6482,6 +7842,72 @@
           "data"
         ],
         "title": "SuccessResponse[list[PromptVersionListed]]"
+      },
+      "SuccessResponse_list_ScorerListed__": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "status_code": {
+            "type": "integer",
+            "title": "Status Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ScorerListed"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "status_code",
+          "message",
+          "data"
+        ],
+        "title": "SuccessResponse[list[ScorerListed]]"
+      },
+      "SuccessResponse_list_ScorerVersionListed__": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "status_code": {
+            "type": "integer",
+            "title": "Status Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ScorerVersionListed"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "status_code",
+          "message",
+          "data"
+        ],
+        "title": "SuccessResponse[list[ScorerVersionListed]]"
       },
       "TestCaseOut": {
         "properties": {
