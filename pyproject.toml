@@ -15,10 +15,12 @@ dependencies = [
     "genai-prices>=0.4.2",
     "httpcore2>=2.18.4",
     "httpx2>=2.18.4",
+    "jsonschema>=4.26.0",
     "pydantic-ai-slim[anthropic,google,openai]>=2.85.0",
     "pydantic-settings>=2.16.4",
     "python-json-logger>=4.2.0",
     "redis>=8.2.1",
+    "regex>=2026.12.32",
     "sqlalchemy[asyncio]>=2.1.10",
     "uvicorn[standard]>=0.58.0",
 ]

@@ -127,6 +127,8 @@ as a breaking change.
   test fails until you do.
 - Call an address that a user entered only through `PublicTransport` in
   `services/providers/network.py`, which keeps it out of the server's own network.
+- Use a pattern or JSON schema that a user entered only through `services/checks.py`,
+  which limits how long it takes.
 - Treat model answers as untrusted data, never as instructions or HTML.
 - Promptfoo, DeepEval, Langfuse, and Braintrust may not be dependencies. Don't
   copy their code, prompts, docs, or interface design. Check the license of any
