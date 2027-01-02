@@ -99,6 +99,8 @@ class Run(UUIDPrimaryKeyMixin, ProjectMixin, TimestampMixin, Base):
     status: Mapped[RunStatus] = mapped_column(
         text_enum(RunStatus, name="status"), default=RunStatus.PENDING
     )
+    # The run that this one repeats. There's no foreign key, as that one can be deleted.
+    repeated_from_id: Mapped[uuid.UUID | None]
     # The job that carries it out, or did last. A worker with an older one has lost the
     # run. There's no foreign key, as a job is deleted once it's done.
     job_id: Mapped[uuid.UUID | None]

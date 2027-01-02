@@ -11,11 +11,14 @@ from typing import Any
 from sqlalchemy import (
     Row,
     Select,
+    and_,
     delete,
     func,
+    or_,
     select,
     tuple_,
 )
+from sqlalchemy.orm import aliased
 
 from api.database import AppSession
 from api.v1.models import (
@@ -97,6 +100,8 @@ class RunSide:
     number: int
     connection: str
     model: str
+    # Whether it leads somewhere else than in the run that this one repeats.
+    connection_changed: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,7 +166,12 @@ class _Plan:
 
 class RunService:
     async def create(
-        self, session: AppSession, project_id: uuid.UUID, setup: RunSetup
+        self,
+        session: AppSession,
+        project_id: uuid.UUID,
+        setup: RunSetup,
+        *,
+        repeated_from_id: uuid.UUID | None = None,
     ) -> RunDetails:
         """
         Save a run that hasn't started, with its expected cost. Raises a 422 that
@@ -210,6 +220,7 @@ class RunService:
         expected = _total(chosen)
         run = Run(
             project_id=project_id,
+            repeated_from_id=repeated_from_id,
             dataset_version_id=setup.dataset_version_id,
             repeats=setup.repeats,
             parallel_calls=setup.parallel_calls,
@@ -240,6 +251,32 @@ class RunService:
             )
         await session.commit()
         return await self.get(session, project_id, run.id)
+
+    async def repeat(
+        self,
+        session: AppSession,
+        project_id: uuid.UUID,
+        run_id: uuid.UUID,
+        *,
+        reuse_answers: bool,
+    ) -> RunDetails:
+        """Save a new run with the same setup as another. It isn't started yet."""
+        run = await self._find(session, project_id, run_id)
+        current, new = [
+            version.id for _, version in await self._versions(session, run_id)
+        ]
+        setup = RunSetup(
+            dataset_version_id=run.dataset_version_id,
+            current_version_id=current,
+            new_version_id=new,
+            repeats=run.repeats,
+            parallel_calls=run.parallel_calls,
+            max_average_cost_usd=run.max_average_cost_usd,
+            max_p95_latency_ms=run.max_p95_latency_ms,
+            spending_cap_usd=None if run.has_default_cap else run.spending_cap_usd,
+            reuse_answers=reuse_answers,
+        )
+        return await self.create(session, project_id, setup, repeated_from_id=run_id)
 
     async def get(
         self, session: AppSession, project_id: uuid.UUID, run_id: uuid.UUID
@@ -286,7 +323,8 @@ class RunService:
     ) -> RunDetails:
         """
         Start a pending run, for which someone confirmed the expected cost. Refused
-        if it's now expected to cost more, or wouldn't work any more.
+        if it's now expected to cost more, would ask another place than when it was last
+        shown, or wouldn't work any more.
         """
         run = await self._pending(session, project_id, run_id)
         reuse_since = oldest_reusable() if run.reuse_answers else None
@@ -301,6 +339,11 @@ class RunService:
         )
         # Planning takes a while, so only now keep others from starting it too.
         run = await self._pending(session, project_id, run_id, lock=True)
+        has_moved = any(
+            (run_version.provider, run_version.base_url)
+            != (plan.connection.provider, plan.connection.base_url)
+            for (run_version, _), plan in zip(rows, plans, strict=True)
+        )
         for (run_version, _), plan in zip(rows, plans, strict=True):
             for name, value in plan.columns().items():
                 setattr(run_version, name, value)
@@ -309,11 +352,18 @@ class RunService:
             if run.has_default_cap:
                 # Or the run would stop halfway, at a cap that no one chose.
                 run.spending_cap_usd = max(run.spending_cap_usd, _default_cap(expected))
+        if has_moved or expected > confirmed_cost_usd:
+            # Saved, so that the next look at the run shows what has changed.
             await session.commit()
+            code, message = (
+                ("connection_changed", "A connection leads somewhere else now")
+                if has_moved
+                else ("estimate_changed", "The run is now expected to cost more")
+            )
             raise APIError(
                 409,
-                "estimate_changed",
-                "The run is now expected to cost more",
+                code,
+                message,
                 estimated_cost_usd=format(expected, "f"),
                 spending_cap_usd=format(run.spending_cap_usd, "f"),
             )
@@ -519,8 +569,11 @@ class RunService:
     async def _versions(
         session: AppSession, run_id: uuid.UUID
     ) -> Sequence[Row[tuple[RunVersion, PromptVersion]]]:
-        """Return the versions that a run compares, the current one first."""
-        return (
+        """
+        Return the versions that a run compares, the current one first. Raises a 404 if
+        the run was deleted in the meantime.
+        """
+        rows = (
             await session.execute(
                 select(RunVersion, PromptVersion)
                 .join(PromptVersion, PromptVersion.id == RunVersion.prompt_version_id)
@@ -528,6 +581,9 @@ class RunService:
                 .order_by(RunVersion.position)
             )
         ).all()
+        if not rows:
+            raise APIError(404, "not_found")
+        return rows
 
     async def _plan_rest(
         self,
@@ -582,6 +638,7 @@ class RunService:
         fresh = {"populate_existing": True}
         rows = (await session.execute(query, execution_options=fresh)).all()
         sides: dict[uuid.UUID, list[RunSide]] = {row[0].id: [] for row in rows}
+        repeated = aliased(RunVersion)
         for run_version, prompt, *version in await session.execute(
             # Without its messages, which can be long.
             select(
@@ -590,6 +647,22 @@ class RunService:
                 PromptVersion.number,
                 PromptVersion.provider,
                 PromptVersion.model,
+                # False if there's no such run, or it was deleted.
+                and_(
+                    repeated.id.is_not(None),
+                    or_(
+                        repeated.provider != RunVersion.provider,
+                        repeated.base_url.is_distinct_from(RunVersion.base_url),
+                    ),
+                ),
+            )
+            .join(Run, Run.id == RunVersion.run_id)
+            .outerjoin(
+                repeated,
+                and_(
+                    repeated.run_id == Run.repeated_from_id,
+                    repeated.position == RunVersion.position,
+                ),
             )
             .join(PromptVersion, PromptVersion.id == RunVersion.prompt_version_id)
             .join(Prompt, Prompt.id == PromptVersion.prompt_id)

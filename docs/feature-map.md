@@ -61,6 +61,7 @@ Python, FastAPI, PostgreSQL, Redis.
 - [x] **B3.6 Custom connections** `Alpha` †: any compatible provider, by its address and key.
 - [x] **B3.4 Price table** `Alpha` †: per-model prices used by estimates and actual cost.
 - [ ] **B3.5 Application target** `Launch` †: calls a running app or agent over HTTP as one of the compared versions.
+- [ ] **B3.7 Retiring models** `Launch` †: warns when a prompt or run uses a model that its provider will switch off, with the date and the suggested replacement.
 
 ### B4. Datasets
 
@@ -90,7 +91,7 @@ Python, FastAPI, PostgreSQL, Redis.
 - [x] **B6.5 Retries** `Alpha`: temporary errors retry up to three times.
 - [x] **B6.6 Resume and cancel** `Alpha`: one result per run, version, case, and repeat, so resuming never duplicates.
 - [x] **B6.7 Caching** `Alpha`: reuses identical calls, while keeping the repeats within a run independent.
-- [ ] **B6.8 Repeat a past run** `Alpha`: same prompt, model, and settings.
+- [x] **B6.8 Repeat a past run** `Alpha`: same prompt, model, and settings.
 - [ ] **B6.9 Runs across several servers** `Later`
 - [ ] **B6.10 Public benchmarks** `R4`: two first, then more.
 
@@ -320,7 +321,7 @@ Backend work comes first within each step; the web app follows against the publi
 | 3. Verdicts and review | 5–6 | B8.1–B8.7, B9.1–B9.4, C1.4–C1.5 | W4.4–W4.5, W5.1–W5.2 | D2.1–D2.2 |
 | **4. Public alpha** | **7** | Core acceptance checks | Core acceptance checks | D1.2–D1.3 |
 | 5. Monitoring | 8–9 | B2.5–B2.7, B4.3, B5.2–B5.4, B9.5, B10.1–B10.5, B11.1, S1.1–S1.6 | W1.5, W3.2, W5.3, W6.1–W6.6 | |
-| 6. Metrics and attack tests | 10–11 | B3.5, B4.4, B7.4–B7.8, B12.1–B12.2, B13.1 | W2.3, W3.3, W7.1 | |
+| 6. Metrics and attack tests | 10–11 | B3.5, B3.7, B4.4, B7.4–B7.8, B12.1–B12.2, B13.1 | W2.3, W3.3, W7.1 | |
 | 7. Connect and harden | 12–13 | C2.1–C2.2 | Fixes | D2.5–D2.6, D3.4 |
 | **8. Public launch** | **14** | Launch blockers only | Launch blockers only | D3.5–D3.6 |
 | 9. R1 | After | B7.9–B7.11, B11.4 | W4.6–W4.7 | |

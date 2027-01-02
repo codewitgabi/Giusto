@@ -29,6 +29,7 @@ from api.v1.schemas.run import (
     RunOut,
     RunPage,
     RunProgress,
+    RunRepeat,
     RunVersionOut,
     RunWarning,
 )
@@ -76,9 +77,12 @@ def _to_run_out(details: RunDetails) -> RunOut:
         warnings.append(RunWarning.TOO_FEW_CASES)
     if run.spending_cap_usd < run.estimated_cost_usd:
         warnings.append(RunWarning.CAP_BELOW_EXPECTED_COST)
+    if any(side.connection_changed for side in details.sides):
+        warnings.append(RunWarning.CONNECTION_CHANGED)
     current, new = map(_to_version_out, details.sides)
     return RunOut(
         id=run.id,
+        repeated_from_id=run.repeated_from_id,
         status=run.status,
         cancelling=run.is_cancelling,
         stop_reason=run.stop_reason,
@@ -204,12 +208,38 @@ async def start_run(
     """
     Asks the models for every answer, in the background. It answers 409
     `estimate_changed`, with the new `estimated_cost_usd` and `spending_cap_usd`, if the
-    run is now expected to cost more than what was confirmed.
+    run is now expected to cost more than what was confirmed, and `connection_changed`
+    if a connection leads to another provider or address than when the run was last
+    shown. Show the run again, and start it if that's fine.
     """
     details = await run_service.start(
         session, project.id, run_id, body.confirmed_cost_usd
     )
     return success_response("Run started", _to_run_out(details))
+
+
+@router.post(
+    "/{run_id}/repeat",
+    status_code=201,
+    summary="Set up a past run again",
+    responses={422: {"model": InvalidRunResponse, "description": "Invalid run"}},
+)
+async def repeat_run(
+    run_id: uuid.UUID,
+    body: RunRepeat = RunRepeat(),
+    project: Project = Depends(current_project),
+    session: AppSession = Depends(get_db),
+) -> SuccessResponse[RunOut]:
+    """
+    Saves a new run with the same test cases, prompt versions, and limits. It costs
+    nothing until it's started, and then gets new answers unless you choose otherwise.
+    The warning `connection_changed` means that its answers can come from another
+    place than the past run's.
+    """
+    details = await run_service.repeat(
+        session, project.id, run_id, reuse_answers=body.reuse_answers
+    )
+    return success_response("Run set up", _to_run_out(details))
 
 
 @router.post("/{run_id}/cancel", summary="Cancel a run")

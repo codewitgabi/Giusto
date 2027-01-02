@@ -2709,7 +2709,7 @@
           "Runs"
         ],
         "summary": "Start a run, which costs money",
-        "description": "Asks the models for every answer, in the background. It answers 409\n`estimate_changed`, with the new `estimated_cost_usd` and `spending_cap_usd`, if the\nrun is now expected to cost more than what was confirmed.",
+        "description": "Asks the models for every answer, in the background. It answers 409\n`estimate_changed`, with the new `estimated_cost_usd` and `spending_cap_usd`, if the\nrun is now expected to cost more than what was confirmed, and `connection_changed`\nif a connection leads to another provider or address than when the run was last\nshown. Show the run again, and start it if that's fine.",
         "operationId": "startRun",
         "security": [
           {
@@ -2753,6 +2753,90 @@
         },
         "responses": {
           "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_RunOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRunResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/runs/{run_id}/repeat": {
+      "post": {
+        "tags": [
+          "Runs"
+        ],
+        "summary": "Set up a past run again",
+        "description": "Saves a new run with the same test cases, prompt versions, and limits. It costs\nnothing until it's started, and then gets new answers unless you choose otherwise.\nThe warning `connection_changed` means that its answers can come from another\nplace than the past run's.",
+        "operationId": "repeatRun",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRepeat",
+                "default": {
+                  "reuseAnswers": false
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
             "description": "Successful Response",
             "content": {
               "application/json": {
@@ -5019,6 +5103,19 @@
             "format": "uuid",
             "title": "Id"
           },
+          "repeatedFromId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeatedfromid",
+            "description": "The run that this one repeats, which can be deleted since."
+          },
           "status": {
             "$ref": "#/components/schemas/RunStatus"
           },
@@ -5154,6 +5251,7 @@
         "type": "object",
         "required": [
           "id",
+          "repeatedFromId",
           "status",
           "cancelling",
           "stopReason",
@@ -5300,6 +5398,19 @@
           "actualCostUsd"
         ],
         "title": "RunProgress"
+      },
+      "RunRepeat": {
+        "properties": {
+          "reuseAnswers": {
+            "type": "boolean",
+            "title": "Reuseanswers",
+            "description": "Use the project's answers to the same calls from the last 7 days, which can be those of the run that's repeated.",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RunRepeat"
       },
       "RunResume": {
         "properties": {
@@ -5489,7 +5600,8 @@
         "type": "string",
         "enum": [
           "too_few_cases",
-          "cap_below_expected_cost"
+          "cap_below_expected_cost",
+          "connection_changed"
         ],
         "title": "RunWarning"
       },

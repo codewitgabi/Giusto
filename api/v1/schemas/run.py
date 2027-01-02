@@ -39,6 +39,9 @@ class RunWarning(StrEnum):
     # A run with fewer than 50 can never say that a version is ready to ship.
     TOO_FEW_CASES = "too_few_cases"
     CAP_BELOW_EXPECTED_COST = "cap_below_expected_cost"
+    # A connection leads somewhere else than in the run that this one repeats, so the
+    # answers of the two can differ for that reason alone.
+    CONNECTION_CHANGED = "connection_changed"
 
 
 class RunCreate(CamelModel):
@@ -141,6 +144,10 @@ class RunVersionOut(CamelModel):
 
 class RunOut(CamelModel):
     id: uuid.UUID
+    repeated_from_id: Annotated[
+        uuid.UUID | None,
+        Field(description="The run that this one repeats, which can be deleted since."),
+    ]
     status: RunStatus
     cancelling: Annotated[
         bool,
@@ -179,6 +186,18 @@ class RunOut(CamelModel):
     created_at: UTCDateTime
     started_at: UTCDateTime | None
     finished_at: UTCDateTime | None
+
+
+class RunRepeat(CamelModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reuse_answers: Annotated[
+        bool,
+        Field(
+            description="Use the project's answers to the same calls from the last 7 "
+            "days, which can be those of the run that's repeated."
+        ),
+    ] = False
 
 
 class RunStart(CamelModel):

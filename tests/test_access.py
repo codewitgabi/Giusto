@@ -41,6 +41,7 @@ FOR_API_KEYS = {
     "listPrompts",
     "listRuns",
     "listTestCases",
+    "repeatRun",
     "resumeRun",
     "savePromptVersion",
     "startRun",

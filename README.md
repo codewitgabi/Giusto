@@ -207,6 +207,9 @@ a model without a price, the answer lists all of it and nothing is saved.
 { "confirmedCostUsd": "1.204500000" }
 ```
 
+If the run is now expected to cost more, or a connection leads to another provider or
+address, it's refused once, so that you can look at the run again.
+
 From then on it costs money. A worker has to be running (`uv run python worker.py`). It
 makes up to 20 calls at a time, and tries temporary errors again up to three times.
 Follow the run at `.../progress`, and read the answers at `.../answers`.
@@ -232,6 +235,11 @@ missing or failed:
 ```
 
 The cap is for the whole run, and only needed to change it.
+
+`POST .../repeat` sets up a past run again, with the same test cases, prompt versions, and
+limits. It gets new answers, unless you send `{ "reuseAnswers": true }`. The warning
+`connection_changed` means that a connection leads to another provider or address than it
+did in the past run.
 
 ## Trying a model
 
