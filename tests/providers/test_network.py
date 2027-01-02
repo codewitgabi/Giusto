@@ -196,3 +196,33 @@ def test_which_addresses_can_be_called(monkeypatch, address, public, private):
     assert network.may_call(address) is public
     monkeypatch.setattr(config, "ALLOW_PRIVATE_ADDRESSES", True)
     assert network.may_call(address) is private
+
+
+@pytest.mark.parametrize("custom", [True, False])
+async def test_no_call_waits_for_another_to_free_a_connection(monkeypatch, custom):
+    """The wait would count towards its response time."""
+    monkeypatch.setattr(config, "ALLOW_PRIVATE_ADDRESSES", True)
+    calls = 130
+    together = asyncio.Barrier(calls)
+
+    async def serve(reader, writer):
+        await reader.readuntil(b"\r\n\r\n")
+        # No one is answered until everyone has arrived.
+        await together.wait()
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+        await writer.drain()
+        writer.close()
+
+    server = await asyncio.start_server(serve, "127.0.0.1", 0, backlog=calls)
+    port = server.sockets[0].getsockname()[1]
+    client = httpx2.AsyncClient(
+        transport=PublicTransport() if custom else None,
+        limits=network.CONNECTION_LIMITS,
+        trust_env=False,
+        timeout=None,
+    )
+    async with server, client, asyncio.timeout(20):
+        answers = await asyncio.gather(
+            *[client.get(f"http://127.0.0.1:{port}/") for _ in range(calls)]
+        )
+    assert {answer.status_code for answer in answers} == {200}

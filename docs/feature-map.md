@@ -84,10 +84,10 @@ Python, FastAPI, PostgreSQL, Redis.
 ### B6. Experiment runner
 
 - [ ] **B6.1 Run setup** `Alpha`: dataset version, two versions, scorers, one primary metric, tolerance, and cost and response-time limits.
-- [ ] **B6.2 Cost estimate** `Alpha`: shown and confirmed before the run starts.
-- [ ] **B6.3 Spending cap** `Alpha`: stops the run when actual cost reaches it.
-- [ ] **B6.4 Parallel execution** `Alpha`: cases × versions × repeats, three repeats by default, with a parallel-call limit.
-- [ ] **B6.5 Retries** `Alpha`: temporary errors retry up to three times.
+- [x] **B6.2 Cost estimate** `Alpha`: shown and confirmed before the run starts.
+- [x] **B6.3 Spending cap** `Alpha`: stops the run when actual cost reaches it.
+- [x] **B6.4 Parallel execution** `Alpha`: cases × versions × repeats, three repeats by default, with a parallel-call limit.
+- [x] **B6.5 Retries** `Alpha`: temporary errors retry up to three times.
 - [ ] **B6.6 Resume and cancel** `Alpha`: one result per run, version, case, and repeat, so resuming never duplicates.
 - [ ] **B6.7 Caching** `Alpha`: reuses identical calls, while keeping the repeats within a run independent.
 - [ ] **B6.8 Repeat a past run** `Alpha`: same prompt, model, and settings.

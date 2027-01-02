@@ -5,6 +5,8 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from api.v1.models import StopReason
+
 
 class Reasoning(StrEnum):
     """How much a model thinks before it answers. Few models accept every level."""
@@ -115,15 +117,6 @@ class ModelCall(BaseModel):
     def messages_are_in_order(self) -> Self:
         check_order([message.role for message in self.messages])
         return self
-
-
-class StopReason(StrEnum):
-    FINISHED = "finished"
-    # It reached a limit on its length, so the answer is cut short.
-    LENGTH = "length"
-    # The model or its provider refused. The call still costs money.
-    BLOCKED = "blocked"
-    UNKNOWN = "unknown"
 
 
 @dataclass(frozen=True, slots=True)

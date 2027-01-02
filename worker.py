@@ -21,8 +21,9 @@ from api.database import db
 from api.redis import redis_db
 from api.v1.models import Job
 from api.v1.services.heartbeat import HEARTBEAT_SECONDS, heartbeat_service
-from api.v1.services.jobs import job_service
+from api.v1.services.jobs import JobPaused, job_service
 from api.v1.services.providers import provider_service
+from api.v1.services.run_execution import run_execution_service
 from api.v1.utils.config import config
 from api.v1.utils.logger import get_logger, setup_logger
 
@@ -82,6 +83,7 @@ class Worker:
             asyncio.create_task(self._repeat(self._receive)),
         ]
         await self._stopping.wait()
+        run_execution_service.pause_all()
         await asyncio.wait(loops, timeout=STEP_STOP_SECONDS)
         for loop in loops:
             loop.cancel()
@@ -113,6 +115,7 @@ class Worker:
         await heartbeat_service.beat(self.id)
 
     async def _sweep(self) -> None:
+        await run_execution_service.end_abandoned()
         await job_service.recover()
         await job_service.publish_due()
 
@@ -147,7 +150,7 @@ class Worker:
 
     async def _run_job(self, job: Job) -> None:
         details = {"job_id": str(job.id), "kind": job.kind, "attempt": job.attempts}
-        if self._out_of_time:
+        if self._stopping.is_set():
             await job_service.release(job)
             return
         if not job_service.can_run(job):
@@ -182,7 +185,10 @@ class Worker:
         else:
             error = handler.exception()
 
-        if error is not None:
+        if isinstance(error, JobPaused):
+            await self._save(lambda: job_service.release(job))
+            logger.info("Job left to another worker", extra=details)
+        elif error is not None:
             status = await self._save(lambda: job_service.fail(job, error))
             logger.warning(
                 "Job failed",
@@ -236,7 +242,6 @@ class Worker:
         if not self._messages:
             return
         await asyncio.wait(self._messages, timeout=config.WORKER_SHUTDOWN_SECONDS)
-        # Also turns away a job that is still being claimed.
         self._out_of_time = True
         for handler in self._handlers:
             self._interrupt(handler)

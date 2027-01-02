@@ -22,7 +22,7 @@ from pydantic_ai.models import KnownModelName, Model
 
 from api.v1.models import Provider
 from api.v1.services.providers.access import BASE_URLS, MAX_TEMPERATURES, Access
-from api.v1.services.providers.network import AddressNotAllowed
+from api.v1.services.providers.network import CONNECTION_LIMITS, AddressNotAllowed
 from api.v1.services.providers.shapes import (
     AcceptedSettings,
     Answer,
@@ -284,6 +284,7 @@ class Adapter:
     def _client(transport: httpx2.AsyncBaseTransport | None) -> httpx2.AsyncClient:
         return httpx2.AsyncClient(
             transport=transport,
+            limits=CONNECTION_LIMITS,
             # Each call sets its own.
             timeout=None,
             # Keeps no cookies, which would link one person's calls to another's.

@@ -201,7 +201,20 @@ The length of the answers comes from the prompt version's past ones, or is a gue
 keep the run from working, such as a test case without one of the prompt's variables or
 a model without a price, the answer lists all of it and nothing is saved.
 
-Starting a run isn't possible yet.
+`POST .../runs/{run_id}/start` starts it, with the cost that you confirm:
+
+```json
+{ "confirmedCostUsd": "1.204500000" }
+```
+
+From then on it costs money. A worker has to be running (`uv run python worker.py`). It
+makes up to 20 calls at a time, and tries temporary errors again up to three times.
+Follow the run at `.../progress`, and read the answers at `.../answers`.
+
+A run ends early if its `stopReason` says so, such as at the spending cap. No call starts
+that is expected to pass the cap, but the last few can cost a little more than expected.
+`unreportedCostUsd` estimates what was probably paid without a bill to go by, such as for
+calls that timed out. It counts towards the cap too.
 
 ## Trying a model
 

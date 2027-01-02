@@ -31,6 +31,7 @@ from api.redis import redis_db
 from api.v1.models import Job, JobStatus
 from api.v1.utils.config import config
 from api.v1.utils.logger import get_logger
+from api.v1.utils.text import storable
 
 logger = get_logger("jobs")
 
@@ -55,10 +56,12 @@ class PermanentJobError(Exception):
     """Raise from a handler when trying again can't help."""
 
 
+class JobPaused(Exception):
+    """Raise from a handler when the worker is stopping, so another one goes on."""
+
+
 def _as_text(error: Exception) -> str:
-    """Describe an error in text PostgreSQL accepts, which excludes NUL."""
-    text = f"{type(error).__name__}: {error}"[:2000].replace("\x00", "\ufffd")
-    return text.encode("utf-8", "replace").decode("utf-8")
+    return storable(f"{type(error).__name__}: {error}"[:2000])
 
 
 class JobService:
@@ -342,4 +345,4 @@ class JobService:
 
 job_service = JobService()
 
-__all__ = ["PermanentJobError", "job_service"]
+__all__ = ["JobPaused", "PermanentJobError", "job_service"]

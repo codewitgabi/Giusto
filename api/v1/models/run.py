@@ -42,6 +42,36 @@ class RunStatus(StrEnum):
     CANCELLED = "cancelled"
 
 
+class RunStopReason(StrEnum):
+    """Why a run ended before it had every answer. Each fits in 20 characters."""
+
+    SPENDING_CAP_REACHED = "spending_cap_reached"
+    TOO_MANY_FAILURES = "too_many_failures"
+    # It was removed, or leads to another provider or address.
+    CONNECTION_CHANGED = "connection_changed"
+    PRICE_MISSING = "price_missing"
+    KEY_UNREADABLE = "key_unreadable"
+    # The provider's answer to one call, which would be the same for all.
+    KEY_REFUSED = "key_refused"
+    OUT_OF_CREDIT = "out_of_credit"
+    MODEL_NOT_FOUND = "model_not_found"
+    UNSUPPORTED_SETTING = "unsupported_setting"
+    ADDRESS_NOT_ALLOWED = "address_not_allowed"
+    # Something went wrong in Giusto itself, again and again.
+    JOB_FAILED = "job_failed"
+
+
+class StopReason(StrEnum):
+    """Why a model stopped writing."""
+
+    FINISHED = "finished"
+    # It reached a limit on its length, so the answer is cut short.
+    LENGTH = "length"
+    # The model or its provider refused. The call still costs money.
+    BLOCKED = "blocked"
+    UNKNOWN = "unknown"
+
+
 class OutputBasis(StrEnum):
     """Where an estimate takes the length of the answers from."""
 
@@ -60,11 +90,17 @@ class Run(UUIDPrimaryKeyMixin, ProjectMixin, TimestampMixin, Base):
         CheckConstraint("repeats > 0", name="repeats_positive"),
         CheckConstraint("tolerance >= 0", name="tolerance_not_negative"),
         CheckConstraint("parallel_calls > 0", name="parallel_calls_positive"),
+        # Workers look for these all the time.
+        Index("ix_runs_running", "id", postgresql_where=text("status = 'running'")),
     )
 
     dataset_version_id: Mapped[uuid.UUID]
     status: Mapped[RunStatus] = mapped_column(
         text_enum(RunStatus, name="status"), default=RunStatus.PENDING
+    )
+    # Set if it ended without every answer.
+    stop_reason: Mapped[RunStopReason | None] = mapped_column(
+        text_enum(RunStopReason, name="stop_reason")
     )
     repeats: Mapped[int] = mapped_column(default=3)
     # The largest drop in the primary score that's still acceptable, in that
@@ -77,10 +113,15 @@ class Run(UUIDPrimaryKeyMixin, ProjectMixin, TimestampMixin, Base):
     max_average_cost_usd: Mapped[Decimal | None] = mapped_column(USD)
     max_p95_latency_ms: Mapped[int | None]
 
-    # The run stops when its actual cost reaches the cap.
+    # The run stops when its costs reach the cap.
     spending_cap_usd: Mapped[Decimal] = mapped_column(TOTAL_USD)
+    # Whether the cap follows from the expected cost, as no one chose another.
+    has_default_cap: Mapped[bool] = mapped_column(default=False)
     estimated_cost_usd: Mapped[Decimal] = mapped_column(TOTAL_USD)
     actual_cost_usd: Mapped[Decimal] = mapped_column(TOTAL_USD, default=Decimal(0))
+    # An estimate of what was probably paid besides, such as for calls that timed out
+    # or a service that doesn't say how many tokens it used.
+    unreported_cost_usd: Mapped[Decimal] = mapped_column(TOTAL_USD, default=Decimal(0))
 
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -179,10 +220,17 @@ class Result(UUIDPrimaryKeyMixin, ProjectMixin, CreatedAtMixin, Base):
     test_case_id: Mapped[uuid.UUID] = mapped_column(index=True)
     repeat: Mapped[int]
     answer: Mapped[str | None] = mapped_column(Text)
+    # Null without an answer. It's how a cut-off answer can be told from a whole one.
+    stop_reason: Mapped[StopReason | None] = mapped_column(
+        text_enum(StopReason, name="stop_reason")
+    )
+    # The exact model that answered, as the provider calls it.
+    model: Mapped[str | None] = mapped_column(String(200))
     error: Mapped[str | None] = mapped_column(Text)
     input_tokens: Mapped[int | None]
     output_tokens: Mapped[int | None]
-    cost_usd: Mapped[Decimal | None] = mapped_column(USD)
+    # Null with an answer if the service didn't say how many tokens it used.
+    cost_usd: Mapped[Decimal | None] = mapped_column(TOTAL_USD)
     latency_ms: Mapped[int | None]
 
 

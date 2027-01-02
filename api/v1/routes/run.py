@@ -16,7 +16,12 @@ from api.v1.dependencies import (
     project_access,
 )
 from api.v1.models import Project, Run
+from api.v1.schemas.common import MAX_INTEGER
 from api.v1.schemas.run import (
+    AnswerPage,
+    CaseAnswersOut,
+    ResultOut,
+    RunStart,
     InvalidRunResponse,
     RunCreate,
     RunOut,
@@ -25,7 +30,14 @@ from api.v1.schemas.run import (
     RunVersionOut,
     RunWarning,
 )
-from api.v1.services.run import RunCursor, RunDetails, RunSetup, RunSide, run_service
+from api.v1.services.run import (
+    CaseAnswers,
+    RunCursor,
+    RunDetails,
+    RunSetup,
+    RunSide,
+    run_service,
+)
 from api.v1.services.run_progress import run_progress_service
 from api.v1.utils.exceptions import APIError
 
@@ -65,6 +77,7 @@ def _to_run_out(details: RunDetails) -> RunOut:
     return RunOut(
         id=run.id,
         status=run.status,
+        stop_reason=run.stop_reason,
         dataset_id=details.dataset.id,
         dataset_name=details.dataset.name,
         dataset_version_id=run.dataset_version_id,
@@ -77,12 +90,28 @@ def _to_run_out(details: RunDetails) -> RunOut:
         spending_cap_usd=run.spending_cap_usd,
         estimated_cost_usd=run.estimated_cost_usd,
         actual_cost_usd=run.actual_cost_usd,
+        unreported_cost_usd=run.unreported_cost_usd,
         current=current,
         new=new,
         warnings=warnings,
         created_at=run.created_at,
         started_at=run.started_at,
         finished_at=run.finished_at,
+    )
+
+
+def _to_answers_out(answers: CaseAnswers) -> CaseAnswersOut:
+    case = answers.case
+    current, new = (
+        [ResultOut.model_validate(result) for result in side] for side in answers.sides
+    )
+    return CaseAnswersOut(
+        case_id=case.id,
+        position=case.position,
+        input=case.input,
+        expected=case.expected,
+        current=current,
+        new=new,
     )
 
 
@@ -154,6 +183,52 @@ async def get_run(
 ) -> SuccessResponse[RunOut]:
     details = await run_service.get(session, project.id, run_id)
     return success_response("Run found", _to_run_out(details))
+
+
+@router.post(
+    "/{run_id}/start",
+    summary="Start a run, which costs money",
+    responses={422: {"model": InvalidRunResponse, "description": "Invalid run"}},
+)
+async def start_run(
+    run_id: uuid.UUID,
+    body: RunStart,
+    project: Project = Depends(current_project),
+    session: AppSession = Depends(get_db),
+) -> SuccessResponse[RunOut]:
+    """
+    Asks the models for every answer, in the background. It answers 409
+    `estimate_changed`, with the new `estimated_cost_usd` and `spending_cap_usd`, if the
+    run is now expected to cost more than what was confirmed.
+    """
+    details = await run_service.start(
+        session, project.id, run_id, body.confirmed_cost_usd
+    )
+    return success_response("Run started", _to_run_out(details))
+
+
+@router.get("/{run_id}/answers", summary="List a run's answers, case by case")
+async def list_answers(
+    run_id: uuid.UUID,
+    start: Annotated[
+        int, Query(ge=0, le=MAX_INTEGER, description="The first case's position.")
+    ] = 0,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    project: Project = Depends(current_project),
+    session: AppSession = Depends(get_db),
+) -> SuccessResponse[AnswerPage]:
+    """While the run isn't finished, some answers are missing."""
+    found = await run_service.list_answers(
+        session, project.id, run_id, start=start, limit=limit + 1
+    )
+    page = found[:limit]
+    return success_response(
+        "Answers found",
+        AnswerPage(
+            cases=[_to_answers_out(answers) for answers in page],
+            next_start=found[limit].case.position if len(found) > limit else None,
+        ),
+    )
 
 
 @router.delete("/{run_id}", summary="Delete a run and its results")

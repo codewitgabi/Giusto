@@ -16,8 +16,10 @@ from api.v1.models.run import (
     Run,
     RunScorer,
     RunStatus,
+    RunStopReason,
     RunVersion,
     Score,
+    StopReason,
 )
 from api.v1.models.scorer import Scorer, ScorerVersion
 
@@ -42,10 +44,12 @@ __all__ = [
     "Run",
     "RunScorer",
     "RunStatus",
+    "RunStopReason",
     "RunVersion",
     "Score",
     "Scorer",
     "ScorerVersion",
+    "StopReason",
     "TestCase",
     "User",
     "UserSession",

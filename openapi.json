@@ -2703,6 +2703,186 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/runs/{run_id}/start": {
+      "post": {
+        "tags": [
+          "Runs"
+        ],
+        "summary": "Start a run, which costs money",
+        "description": "Asks the models for every answer, in the background. It answers 409\n`estimate_changed`, with the new `estimated_cost_usd` and `spending_cap_usd`, if the\nrun is now expected to cost more than what was confirmed.",
+        "operationId": "startRun",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_RunOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRunResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/runs/{run_id}/answers": {
+      "get": {
+        "tags": [
+          "Runs"
+        ],
+        "summary": "List a run's answers, case by case",
+        "description": "While the run isn't finished, some answers are missing.",
+        "operationId": "listAnswers",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "description": "The first case's position.",
+              "default": 0,
+              "title": "Start"
+            },
+            "description": "The first case's position."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_AnswerPage_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/runs/{run_id}/progress": {
       "get": {
         "tags": [
@@ -2834,6 +3014,35 @@
         "title": "AcceptedSettingsOut",
         "description": "Each is checked on its own, so a call can still refuse two together."
       },
+      "AnswerPage": {
+        "properties": {
+          "cases": {
+            "items": {
+              "$ref": "#/components/schemas/CaseAnswersOut"
+            },
+            "type": "array",
+            "title": "Cases"
+          },
+          "nextStart": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextstart",
+            "description": "Send it as `start` for the next page. Null at the end."
+          }
+        },
+        "type": "object",
+        "required": [
+          "cases",
+          "nextStart"
+        ],
+        "title": "AnswerPage"
+      },
       "ApiKeyCreate": {
         "properties": {
           "name": {
@@ -2935,6 +3144,57 @@
           "lastUsedAt"
         ],
         "title": "ApiKeyOut"
+      },
+      "CaseAnswersOut": {
+        "properties": {
+          "caseId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Caseid"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "input": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Input"
+          },
+          "expected": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected"
+          },
+          "current": {
+            "items": {
+              "$ref": "#/components/schemas/ResultOut"
+            },
+            "type": "array",
+            "title": "Current"
+          },
+          "new": {
+            "items": {
+              "$ref": "#/components/schemas/ResultOut"
+            },
+            "type": "array",
+            "title": "New"
+          }
+        },
+        "type": "object",
+        "required": [
+          "caseId",
+          "position",
+          "input",
+          "expected",
+          "current",
+          "new"
+        ],
+        "title": "CaseAnswersOut"
       },
       "CaseFormat": {
         "type": "string",
@@ -4232,6 +4492,125 @@
         "title": "Reasoning",
         "description": "How much a model thinks before it answers. Few models accept every level."
       },
+      "ResultOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "repeat": {
+            "type": "integer",
+            "title": "Repeat"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "stopReason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StopReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`length` means that the answer is cut short."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "The code of the last error, if no try got an answer."
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "The exact model that answered."
+          },
+          "inputTokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inputtokens"
+          },
+          "outputTokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outputtokens"
+          },
+          "costUsd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costusd",
+            "description": "Null for an error, or if the service didn't say how many tokens it used."
+          },
+          "latencyMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latencyms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "repeat",
+          "answer",
+          "stopReason",
+          "error",
+          "model",
+          "inputTokens",
+          "outputTokens",
+          "costUsd",
+          "latencyMs"
+        ],
+        "title": "ResultOut",
+        "description": "Either an answer or an error. Show an answer as plain text."
+      },
       "RowProblem": {
         "type": "string",
         "enum": [
@@ -4368,6 +4747,17 @@
           "status": {
             "$ref": "#/components/schemas/RunStatus"
           },
+          "stopReason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunStopReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why a failed run ended before it had every answer."
+          },
           "datasetId": {
             "type": "string",
             "format": "uuid",
@@ -4432,6 +4822,11 @@
             "type": "string",
             "title": "Actualcostusd"
           },
+          "unreportedCostUsd": {
+            "type": "string",
+            "title": "Unreportedcostusd",
+            "description": "An estimate of what was probably paid besides, such as for calls that timed out. It counts towards the cap."
+          },
           "current": {
             "$ref": "#/components/schemas/RunVersionOut"
           },
@@ -4476,6 +4871,7 @@
         "required": [
           "id",
           "status",
+          "stopReason",
           "datasetId",
           "datasetName",
           "datasetVersionId",
@@ -4488,6 +4884,7 @@
           "spendingCapUsd",
           "estimatedCostUsd",
           "actualCostUsd",
+          "unreportedCostUsd",
           "current",
           "new",
           "warnings",
@@ -4573,6 +4970,16 @@
             "type": "boolean",
             "title": "Finished"
           },
+          "stopReason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunStopReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "total": {
             "type": "integer",
             "title": "Total"
@@ -4594,12 +5001,39 @@
         "required": [
           "status",
           "finished",
+          "stopReason",
           "total",
           "completed",
           "failed",
           "actualCostUsd"
         ],
         "title": "RunProgress"
+      },
+      "RunStart": {
+        "properties": {
+          "confirmedCostUsd": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Confirmedcostusd",
+            "description": "The run's `estimatedCostUsd`, as it was shown to whoever starts it.",
+            "examples": [
+              "1.25"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "confirmedCostUsd"
+        ],
+        "title": "RunStart"
       },
       "RunStatus": {
         "type": "string",
@@ -4611,6 +5045,24 @@
           "cancelled"
         ],
         "title": "RunStatus"
+      },
+      "RunStopReason": {
+        "type": "string",
+        "enum": [
+          "spending_cap_reached",
+          "too_many_failures",
+          "connection_changed",
+          "price_missing",
+          "key_unreadable",
+          "key_refused",
+          "out_of_credit",
+          "model_not_found",
+          "unsupported_setting",
+          "address_not_allowed",
+          "job_failed"
+        ],
+        "title": "RunStopReason",
+        "description": "Why a run ended before it had every answer. Each fits in 20 characters."
       },
       "RunVersionOut": {
         "properties": {
@@ -4739,6 +5191,46 @@
           "password"
         ],
         "title": "SignUpRequest"
+      },
+      "StopReason": {
+        "type": "string",
+        "enum": [
+          "finished",
+          "length",
+          "blocked",
+          "unknown"
+        ],
+        "title": "StopReason",
+        "description": "Why a model stopped writing."
+      },
+      "SuccessResponse_AnswerPage_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "status_code": {
+            "type": "integer",
+            "title": "Status Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "$ref": "#/components/schemas/AnswerPage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "status_code",
+          "message",
+          "data"
+        ],
+        "title": "SuccessResponse[AnswerPage]"
       },
       "SuccessResponse_ApiKeyCreated_": {
         "properties": {

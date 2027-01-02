@@ -24,6 +24,7 @@ from api.v1.services.providers import (
 from api.v1.services.providers.service import ProviderService
 
 from tests.conftest import ROOT_DIR
+from tests.providers.replies import openai_reply
 
 KEY = "sk-test-77b1"
 CUSTOM_ADDRESS = "https://models.example.com/v1"
@@ -41,36 +42,6 @@ ADDRESSES = {
     Provider.CUSTOM: f"{CUSTOM_ADDRESS}/chat/completions",
 }
 each_provider = pytest.mark.parametrize("provider", list(Provider))
-
-
-def _openai(**changes) -> dict:
-    return {
-        "id": "r",
-        "object": "response",
-        "created_at": 1,
-        "model": "exact-version",
-        "status": "completed",
-        "parallel_tool_calls": True,
-        "tool_choice": "auto",
-        "tools": [],
-        "output": [
-            {
-                "type": "message",
-                "id": "m",
-                "role": "assistant",
-                "status": "completed",
-                "content": [{"type": "output_text", "text": "hi", "annotations": []}],
-            }
-        ],
-        "usage": {
-            "input_tokens": 100,
-            "input_tokens_details": {"cached_tokens": 40, "cache_write_tokens": 10},
-            "output_tokens": 50,
-            "output_tokens_details": {"reasoning_tokens": 30},
-            "total_tokens": 150,
-        },
-        **changes,
-    }
 
 
 def _gemini(**changes) -> dict:
@@ -183,7 +154,7 @@ def _streamed(answer: dict) -> str:
 
 
 ANSWERS = {
-    Provider.OPENAI: _openai,
+    Provider.OPENAI: openai_reply,
     Provider.GEMINI: _gemini,
     Provider.ANTHROPIC: _anthropic,
     Provider.CUSTOM: _custom,
@@ -570,7 +541,7 @@ async def test_a_long_prompt_is_told_apart_for_gemini(providers):
 )
 async def test_a_failure_inside_an_answer_is_sorted_too(providers, code, expected):
     failure = {"status": "failed", "error": {"code": code, "message": "x"}}
-    providers.answer(_openai(**failure))
+    providers.answer(openai_reply(**failure))
     error = await _error(providers, _call(Provider.OPENAI))
     assert error.code is expected
 
@@ -661,7 +632,7 @@ async def test_an_answer_cut_off_midway_is_an_error(providers, monkeypatch, endi
 async def test_calls_at_the_same_time_dont_mix_up_their_settings(providers):
     async def slowly(request):
         await asyncio.sleep(0.02)
-        return 200, _openai(), {}
+        return 200, openai_reply(), {}
 
     providers.reply = slowly
     fine = [

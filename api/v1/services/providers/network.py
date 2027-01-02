@@ -19,6 +19,12 @@ from api.v1.utils.config import config
 
 MAX_RESPONSE_BYTES = 20_000_000
 
+# Whoever makes calls limits how many there are. Waiting here for a connection would
+# count towards an answer's response time.
+CONNECTION_LIMITS = httpx2.Limits(
+    max_connections=None, max_keepalive_connections=100, keepalive_expiry=5
+)
+
 # Never reachable: cloud servers find their own credentials here.
 _METADATA = [
     ipaddress.ip_network(network)
@@ -140,9 +146,9 @@ class PublicTransport(httpx2.AsyncHTTPTransport):
         super().__init__(trust_env=False)
         self._pool = httpcore2.AsyncConnectionPool(
             ssl_context=ssl.create_default_context(),
-            max_connections=100,
-            max_keepalive_connections=20,
-            keepalive_expiry=5,
+            max_connections=CONNECTION_LIMITS.max_connections,
+            max_keepalive_connections=CONNECTION_LIMITS.max_keepalive_connections,
+            keepalive_expiry=CONNECTION_LIMITS.keepalive_expiry,
             network_backend=_PublicBackend(),
         )
 

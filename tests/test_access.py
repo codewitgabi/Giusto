@@ -10,6 +10,7 @@ from api.v1.models import Provider, RunStatus, RunVersion
 from api.v1.services.api_key import api_key_service
 from api.v1.services.connection import connection_service
 from api.v1.services.model_price import model_price_service
+from api.v1.services.run import RunSetup, run_service
 from scripts.export_openapi import render_contract
 from tests.factories import (
     NO_ESTIMATE,
@@ -30,6 +31,7 @@ FOR_API_KEYS = {
     "getProject",
     "getPromptVersion",
     "getRun",
+    "listAnswers",
     "listDatasetVersions",
     "listDatasets",
     "listModels",
@@ -38,6 +40,7 @@ FOR_API_KEYS = {
     "listRuns",
     "listTestCases",
     "savePromptVersion",
+    "startRun",
     "uploadDataset",
     "uploadDatasetVersion",
     "watchRunProgress",
@@ -54,6 +57,7 @@ REQUESTS = {
     "createPrompt": {"json": {"name": "New", **PROMPT}},
     "savePromptVersion": {"json": {"baseVersion": 1, **PROMPT}},
     "editDataset": {"json": {"baseVersion": 1, "add": [{"input": {"q": "Hi"}}]}},
+    "startRun": {"json": {"confirmedCostUsd": "100"}},
     "uploadDataset": {"params": {"name": "New", "format": "csv"}, "content": "q\nHi"},
     "uploadDatasetVersion": {"params": {"format": "csv"}, "content": "q\nHi"},
 }
@@ -73,6 +77,8 @@ PROJECT_OPERATIONS = [
 async def _call(client, name: str, ids: dict[str, str], **options):
     method, path = OPERATIONS[name]
     request = dict(REQUESTS.get(name, {}))
+    if name == "startRun":
+        ids = {**ids, "run_id": ids["pending_run_id"]}
     if name == "createRun":
         request["json"] = {
             "datasetVersionId": ids["dataset_version_id"],
@@ -113,7 +119,22 @@ async def real_ids(session) -> dict[str, str]:
         input_usd_per_million=Decimal(1),
         output_usd_per_million=Decimal(1),
     )
+    pending = await run_service.create(
+        session,
+        workspace.project.id,
+        RunSetup(
+            dataset_version_id=workspace.dataset_version.id,
+            current_version_id=workspace.prompt_version.id,
+            new_version_id=workspace.prompt_version.id,
+            repeats=1,
+            parallel_calls=1,
+            max_average_cost_usd=None,
+            max_p95_latency_ms=None,
+            spending_cap_usd=None,
+        ),
+    )
     return {
+        "pending_run_id": str(pending.run.id),
         "api_key_id": str(api_key.id),
         "dataset_id": str(workspace.dataset_version.dataset_id),
         "dataset_version_id": str(workspace.dataset_version.id),

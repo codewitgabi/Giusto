@@ -76,6 +76,7 @@ class RunProgressService:
             await session.execute(
                 select(
                     Run.status,
+                    Run.stop_reason,
                     Run.actual_cost_usd,
                     (cases * versions * Run.repeats).label("total"),
                     completed.label("completed"),
@@ -88,6 +89,7 @@ class RunProgressService:
         return RunProgress(
             status=row.status,
             finished=row.status in FINISHED,
+            stop_reason=row.stop_reason,
             total=row.total,
             completed=row.completed,
             failed=row.failed,

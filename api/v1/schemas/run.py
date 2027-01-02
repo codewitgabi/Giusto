@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal
 from pydantic import ConfigDict, Field
 
 from api.response import ErrorResponse, FieldError
-from api.v1.models import OutputBasis, RunStatus
+from api.v1.models import OutputBasis, RunStatus, RunStopReason, StopReason
 from api.v1.schemas.common import MAX_INTEGER, CamelModel, Money, UTCDateTime
 
 PositiveUsd = Annotated[
@@ -18,6 +18,8 @@ class RunProgress(CamelModel):
     status: RunStatus
     # True once nothing more will change. Clients should then stop listening.
     finished: bool
+    # Why it ended without every answer, if it did.
+    stop_reason: RunStopReason | None
     # Answers the run needs: cases x versions x repeats.
     total: int
     # Answers saved so far, including the failed ones.
@@ -119,6 +121,10 @@ class RunVersionOut(CamelModel):
 class RunOut(CamelModel):
     id: uuid.UUID
     status: RunStatus
+    stop_reason: Annotated[
+        RunStopReason | None,
+        Field(description="Why a failed run ended before it had every answer."),
+    ]
     dataset_id: uuid.UUID
     dataset_name: str
     dataset_version_id: uuid.UUID
@@ -131,12 +137,77 @@ class RunOut(CamelModel):
     spending_cap_usd: Money
     estimated_cost_usd: Money
     actual_cost_usd: Money
+    unreported_cost_usd: Annotated[
+        Money,
+        Field(
+            description="An estimate of what was probably paid besides, such as for "
+            "calls that timed out. It counts towards the cap."
+        ),
+    ]
     current: RunVersionOut
     new: RunVersionOut
     warnings: list[RunWarning]
     created_at: UTCDateTime
     started_at: UTCDateTime | None
     finished_at: UTCDateTime | None
+
+
+class RunStart(CamelModel):
+    model_config = ConfigDict(extra="forbid")
+
+    confirmed_cost_usd: Annotated[
+        Decimal,
+        Field(
+            ge=0,
+            description="The run's `estimatedCostUsd`, as it was shown to whoever "
+            "starts it.",
+            examples=["1.25"],
+        ),
+    ]
+
+
+class ResultOut(CamelModel):
+    """Either an answer or an error. Show an answer as plain text."""
+
+    id: uuid.UUID
+    repeat: int
+    answer: str | None
+    stop_reason: Annotated[
+        StopReason | None,
+        Field(description="`length` means that the answer is cut short."),
+    ]
+    error: Annotated[
+        str | None,
+        Field(description="The code of the last error, if no try got an answer."),
+    ]
+    model: Annotated[str | None, Field(description="The exact model that answered.")]
+    input_tokens: int | None
+    output_tokens: int | None
+    cost_usd: Annotated[
+        Money | None,
+        Field(
+            description="Null for an error, or if the service didn't say how many "
+            "tokens it used."
+        ),
+    ]
+    latency_ms: int | None
+
+
+class CaseAnswersOut(CamelModel):
+    case_id: uuid.UUID
+    position: int
+    input: dict[str, Any]
+    expected: Any | None
+    current: list[ResultOut]
+    new: list[ResultOut]
+
+
+class AnswerPage(CamelModel):
+    cases: list[CaseAnswersOut]
+    next_start: Annotated[
+        int | None,
+        Field(description="Send it as `start` for the next page. Null at the end."),
+    ]
 
 
 class RunPage(CamelModel):

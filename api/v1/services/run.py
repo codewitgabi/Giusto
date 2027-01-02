@@ -1,6 +1,6 @@
 import asyncio
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import ROUND_UP, Decimal
@@ -21,6 +21,8 @@ from api.v1.models import (
     RunVersion,
     TestCase,
 )
+from api.v1.models.base import utc_now
+from api.v1.services.jobs import job_service
 from api.v1.services.model_price import model_price_service
 from api.v1.services.providers import ModelSettings, prices
 from api.v1.services.run_estimate import (
@@ -31,9 +33,15 @@ from api.v1.services.run_estimate import (
 )
 from api.v1.utils.exceptions import APIError
 
+# What requests call the versions, in the order of their positions.
+SIDES = ("currentVersionId", "newVersionId")
+
 CASES_AT_ONCE = 1000
 # How many of a prompt's past answers say how long the next ones will be.
 PAST_ANSWERS = 1000
+
+# The job that carries a run out, which only workers can do.
+RUN_JOB_KIND = "runs.answer"
 
 # By default a run may cost this many times what's expected, as the length of the
 # answers is a guess, but always at least a cent.
@@ -74,6 +82,14 @@ class RunSide:
 
 
 @dataclass(frozen=True, slots=True)
+class CaseAnswers:
+    """A case, with the answers of the current and the new version so far."""
+
+    case: TestCase
+    sides: tuple[list[Result], list[Result]]
+
+
+@dataclass(frozen=True, slots=True)
 class RunDetails:
     run: Run
     dataset: Dataset
@@ -84,11 +100,21 @@ class RunDetails:
 
 @dataclass(frozen=True, slots=True)
 class _Plan:
-    """What a prompt version would do in a run."""
+    """What a prompt version will do in a run."""
 
-    connection: Connection | None
-    estimate: Estimate | None
-    problems: list[RunProblem]
+    connection: Connection
+    estimate: Estimate
+
+    def columns(self) -> dict[str, Any]:
+        return {
+            "provider": self.connection.provider,
+            "base_url": self.connection.base_url,
+            "estimated_input_tokens": self.estimate.input_tokens,
+            "estimated_output_tokens": self.estimate.output_tokens,
+            "output_basis": self.estimate.output_basis,
+            "estimated_cost_usd": self.estimate.cost_usd,
+            "highest_cost_usd": self.estimate.highest_cost_usd,
+        }
 
 
 class RunService:
@@ -110,10 +136,9 @@ class RunService:
                 "dataset_version_not_found",
                 "The project has no such dataset version",
             )
-        sides = {
-            "currentVersionId": setup.current_version_id,
-            "newVersionId": setup.new_version_id,
-        }
+        sides = dict(
+            zip(SIDES, (setup.current_version_id, setup.new_version_id), strict=True)
+        )
         versions = {
             version.id: version
             for version in await session.scalars(
@@ -132,21 +157,14 @@ class RunService:
                     field=name,
                 )
 
-        plans = await self._plan(
-            session, project_id, setup.dataset_version_id, versions, setup.repeats
+        chosen = await self._plan(
+            session,
+            project_id,
+            setup.dataset_version_id,
+            [versions[version_id] for version_id in sides.values()],
+            setup.repeats,
         )
-        problems = [
-            {"field": name, **problem}
-            for name, version_id in sides.items()
-            for problem in map(_as_fields, plans[version_id].problems)
-        ]
-        if problems:
-            raise APIError(
-                422, "invalid_run", "The run can't start as it is", errors=problems
-            )
-
-        chosen = [plans[version_id] for version_id in sides.values()]
-        expected = sum((plan.estimate.cost_usd for plan in chosen), Decimal(0))
+        expected = _total(chosen)
         run = Run(
             project_id=project_id,
             dataset_version_id=setup.dataset_version_id,
@@ -159,6 +177,7 @@ class RunService:
                 if setup.spending_cap_usd is None
                 else setup.spending_cap_usd
             ),
+            has_default_cap=setup.spending_cap_usd is None,
             estimated_cost_usd=expected,
         )
         session.add(run)
@@ -172,13 +191,7 @@ class RunService:
                     run_id=run.id,
                     position=position,
                     prompt_version_id=version_id,
-                    provider=plan.connection.provider,
-                    base_url=plan.connection.base_url,
-                    estimated_input_tokens=plan.estimate.input_tokens,
-                    estimated_output_tokens=plan.estimate.output_tokens,
-                    output_basis=plan.estimate.output_basis,
-                    estimated_cost_usd=plan.estimate.cost_usd,
-                    highest_cost_usd=plan.estimate.highest_cost_usd,
+                    **plan.columns(),
                 )
             )
         await session.commit()
@@ -219,6 +232,118 @@ class RunService:
             return page, None
         last = page[-1].run
         return page, RunCursor(last.created_at, last.id)
+
+    async def start(
+        self,
+        session: AppSession,
+        project_id: uuid.UUID,
+        run_id: uuid.UUID,
+        confirmed_cost_usd: Decimal,
+    ) -> RunDetails:
+        """
+        Start a pending run, for which someone confirmed the expected cost. Refused
+        if it's now expected to cost more, or wouldn't work any more.
+        """
+        run = await self._pending(session, project_id, run_id)
+        rows = (
+            await session.execute(
+                select(RunVersion, PromptVersion)
+                .join(PromptVersion, PromptVersion.id == RunVersion.prompt_version_id)
+                .where(RunVersion.run_id == run_id)
+                .order_by(RunVersion.position)
+            )
+        ).all()
+        plans = await self._plan(
+            session,
+            project_id,
+            run.dataset_version_id,
+            [version for _, version in rows],
+            run.repeats,
+        )
+        # Planning takes a while, so only now keep others from starting it too.
+        run = await self._pending(session, project_id, run_id, lock=True)
+        for (run_version, _), plan in zip(rows, plans, strict=True):
+            for name, value in plan.columns().items():
+                setattr(run_version, name, value)
+        run.estimated_cost_usd = expected = _total(plans)
+        if expected > confirmed_cost_usd:
+            if run.has_default_cap:
+                # Or the run would stop halfway, at a cap that no one chose.
+                run.spending_cap_usd = max(run.spending_cap_usd, _default_cap(expected))
+            await session.commit()
+            raise APIError(
+                409,
+                "estimate_changed",
+                "The run is now expected to cost more",
+                estimated_cost_usd=format(expected, "f"),
+                spending_cap_usd=format(run.spending_cap_usd, "f"),
+            )
+        run.status = RunStatus.RUNNING
+        run.started_at = utc_now()
+        job_service.enqueue(
+            session,
+            project_id=project_id,
+            kind=RUN_JOB_KIND,
+            payload={"run_id": str(run_id)},
+        )
+        await session.commit()
+        return await self.get(session, project_id, run_id)
+
+    async def list_answers(
+        self,
+        session: AppSession,
+        project_id: uuid.UUID,
+        run_id: uuid.UUID,
+        *,
+        start: int,
+        limit: int,
+    ) -> list[CaseAnswers]:
+        """Return the answers to some of a run's cases, from a position."""
+        run = await session.scalar(
+            select(Run).where(Run.id == run_id, Run.project_id == project_id)
+        )
+        if run is None:
+            raise APIError(404, "not_found")
+        found = {
+            case.id: CaseAnswers(case, ([], []))
+            for case in await session.scalars(
+                select(TestCase)
+                .where(
+                    TestCase.dataset_version_id == run.dataset_version_id,
+                    TestCase.position >= start,
+                )
+                .order_by(TestCase.position)
+                .limit(limit)
+            )
+        }
+        for result, position in await session.execute(
+            select(Result, RunVersion.position)
+            .join(RunVersion, RunVersion.id == Result.run_version_id)
+            .where(Result.run_id == run_id, Result.test_case_id.in_(found))
+            .order_by(Result.repeat)
+        ):
+            found[result.test_case_id].sides[position].append(result)
+        return list(found.values())
+
+    async def _pending(
+        self,
+        session: AppSession,
+        project_id: uuid.UUID,
+        run_id: uuid.UUID,
+        *,
+        lock: bool = False,
+    ) -> Run:
+        query = (
+            select(Run)
+            .where(Run.id == run_id, Run.project_id == project_id)
+            .execution_options(populate_existing=True)
+        )
+        run = await session.scalar(query.with_for_update() if lock else query)
+        if run is None:
+            raise APIError(404, "not_found")
+        if run.status is not RunStatus.PENDING:
+            raise APIError(409, "run_already_started", "The run was started before")
+        return run
 
     async def remove(
         self, session: AppSession, project_id: uuid.UUID, run_id: uuid.UUID
@@ -270,10 +395,15 @@ class RunService:
         session: AppSession,
         project_id: uuid.UUID,
         dataset_version_id: uuid.UUID,
-        versions: Mapping[uuid.UUID, PromptVersion],
+        sides: Sequence[PromptVersion],
         repeats: int,
-    ) -> dict[uuid.UUID, _Plan]:
-        """Work out what each version would do with a dataset version's cases."""
+    ) -> list[_Plan]:
+        """
+        Work out what the current and the new version will do with a dataset
+        version's cases. Raises a 422 that lists what would keep them from it.
+        """
+        # Once if they're the same.
+        versions = {version.id: version for version in sides}
         measures = {
             version_id: await asyncio.to_thread(PromptMeasure, version.messages)
             for version_id, version in versions.items()
@@ -293,12 +423,24 @@ class RunService:
             await asyncio.to_thread(_measure, measures.values(), cases)
             next_position = cases[-1].position + 1
 
-        return {
+        plans = {
             version_id: await self._plan_version(
                 session, project_id, version, measures[version_id], repeats
             )
             for version_id, version in versions.items()
         }
+        chosen = [plans[version.id] for version in sides]
+        problems = [
+            {"field": name, **_as_fields(problem)}
+            for name, plan in zip(SIDES, chosen, strict=True)
+            if isinstance(plan, list)
+            for problem in plan
+        ]
+        if problems:
+            raise APIError(
+                422, "invalid_run", "The run can't start as it is", errors=problems
+            )
+        return chosen
 
     async def _plan_version(
         self,
@@ -307,7 +449,8 @@ class RunService:
         version: PromptVersion,
         measure: PromptMeasure,
         repeats: int,
-    ) -> _Plan:
+    ) -> _Plan | list[RunProblem]:
+        """Return one version's plan, or what's wrong with it."""
         problems = measure.problems()
         connection = await session.scalar(
             select(Connection).where(
@@ -322,7 +465,7 @@ class RunService:
                     f"The project has no connection named {version.provider} any more",
                 )
             )
-            return _Plan(None, None, problems)
+            return problems
 
         settings = ModelSettings(**version.settings)
         # It was checked when the prompt was saved, but the connection can have
@@ -346,7 +489,7 @@ class RunService:
                 )
             )
         if problems:
-            return _Plan(connection, None, problems)
+            return problems
         estimate = await asyncio.to_thread(
             measure.estimate,
             price,
@@ -356,7 +499,7 @@ class RunService:
             ),
             max_output_tokens=settings.max_output_tokens,
         )
-        return _Plan(connection, estimate, [])
+        return _Plan(connection, estimate)
 
     async def _past_output_tokens(
         self,
@@ -407,9 +550,14 @@ def _measure(
             measure.add(position, values)
 
 
+def _total(plans: Sequence[_Plan]) -> Decimal:
+    return sum((plan.estimate.cost_usd for plan in plans), Decimal(0))
+
+
 def _default_cap(expected: Decimal) -> Decimal:
     cap = (expected * DEFAULT_CAP_FACTOR).quantize(SMALLEST_DEFAULT_CAP, ROUND_UP)
-    return max(cap, SMALLEST_DEFAULT_CAP)
+    # With as many decimal places as the database gives back.
+    return max(cap, SMALLEST_DEFAULT_CAP).quantize(Decimal("1e-9"))
 
 
 def _as_fields(problem: RunProblem) -> dict[str, Any]:
