@@ -254,6 +254,7 @@ async def test_a_finished_run_is_sent_once(owner, session, workspace):
     [line] = [line for line in response.text.splitlines() if line.startswith("data:")]
     assert json.loads(line.removeprefix("data:")) == {
         "status": "completed",
+        "cancelling": False,
         "finished": True,
         "stopReason": None,
         "total": 3,

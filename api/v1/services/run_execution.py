@@ -14,7 +14,15 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Text, cast, func, select, update
+from sqlalchemy import (
+    and_,
+    case as sql_case,
+    func,
+    null,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import (
     DBAPIError,
@@ -67,8 +75,9 @@ LONGEST_WAIT_SECONDS = 300
 # With this many failures and no answer in between, the rest would fail too.
 FAILURES_IN_A_ROW = 20
 
-# How often to look for a new price or key, or a connection that leads elsewhere.
-CHECK_SECONDS = 30
+# How often to look whether the run was cancelled, or its price, key, or connection
+# changed.
+CHECK_SECONDS = 5
 # How long to keep trying the database, so that a short problem there doesn't lose
 # answers that are paid for.
 DATABASE_SECONDS = 30
@@ -153,32 +162,43 @@ class _Side:
     run_version: RunVersion
     prompt: PromptVersion
     gate: _Gate
-    # The expected cost of an answer, until there are some to go by.
-    planned_cost: Decimal
-    measured_cost: Decimal
+    # Whether every answer was saved before, so that it needs no connection or price.
+    is_complete: bool
+    # The expected length of an answer, until there are some to go by.
+    planned: Tokens
+    # The length of the answers so far, and how many of them have one.
+    measured: Tokens
     measured_count: int
     # Set by each check.
     access: Access = field(init=False, repr=False)
     price: Price = field(init=False)
+    # What an answer is expected to cost at the current price.
+    expected_cost: Decimal = field(init=False)
 
-    @property
-    def expected_cost(self) -> Decimal:
+    def expect(self) -> None:
+        """Work out the expected cost again, for a new price or answer."""
+        length = self.planned
         if self.measured_count:
-            return self.measured_cost / self.measured_count
-        return self.planned_cost
+            length = _share(self.measured, self.measured_count)
+        self.expected_cost = self.price.cost(length)
 
 
 class _Execution:
-    """Carries out one run, once."""
+    """Carries out one run, once, for as long as it belongs to this job."""
 
     def __init__(self, run: Run, sides: list[_Side]) -> None:
         self._run = run
+        # Someone may end and resume the run while this worker can't be reached.
+        self._job_id = run.job_id
         self._sides = sides
         self._spent = run.actual_cost_usd
         self._unreported = run.unreported_cost_usd
         # The expected cost of calls that were cut off while the provider worked.
         self._cut_off = Decimal(0)
         self._paused = False
+        self._cancelled = False
+        # Whether the run stopped before every answer was saved.
+        self._left_out = False
         # The calls that haven't ended, including those waiting to be tried again.
         self._active: dict[asyncio.Task, _Side] = {}
         self._one_ended = asyncio.Event()
@@ -196,6 +216,7 @@ class _Execution:
             async with asyncio.TaskGroup() as group:
                 async for side, case, repeat in self._missing():
                     if not await self._may_start(side):
+                        self._left_out = True
                         break
                     task = group.create_task(self._answer(side, case, repeat))
                     self._active[task] = side
@@ -293,13 +314,26 @@ class _Execution:
 
         async def read() -> RunStopReason | None:
             async with db.session() as session:
-                status = await session.scalar(
-                    select(Run.status).where(Run.id == self._run.id)
-                )
-                if status is not RunStatus.RUNNING:
+                row = (
+                    await session.execute(
+                        select(Run.status, Run.job_id, Run.is_cancelling).where(
+                            Run.id == self._run.id
+                        )
+                    )
+                ).one_or_none()
+                if (
+                    row is None
+                    or row.status is not RunStatus.RUNNING
+                    or row.job_id != self._job_id
+                ):
                     self._stop(None)
                     return None
+                if row.is_cancelling:
+                    self._cancel()
+                    return None
                 for side in self._sides:
+                    if side.is_complete:
+                        continue
                     if reason := await self._read_side(session, side):
                         return reason
             return None
@@ -312,6 +346,10 @@ class _Execution:
         self, session: AppSession, side: _Side
     ) -> RunStopReason | None:
         project_id, name = self._run.project_id, side.prompt.provider
+        # Read before the connection, as removing that removes its prices too.
+        price = await model_price_service.find(
+            session, project_id, name, side.prompt.model
+        )
         try:
             access = await connection_service.read(session, project_id, name)
         except DecryptionError:
@@ -322,12 +360,10 @@ class _Execution:
             planned.base_url,
         ):
             return RunStopReason.CONNECTION_CHANGED
-        price = await model_price_service.find(
-            session, project_id, name, side.prompt.model
-        )
         if price is None:
             return RunStopReason.PRICE_MISSING
         side.access, side.price = access, price
+        side.expect()
         return None
 
     async def _answer(self, side: _Side, case: TestCase, repeat: int) -> None:
@@ -342,7 +378,9 @@ class _Execution:
             settings=ModelSettings(**side.prompt.settings),
         )
         outcome = await self._call(side, call)
-        if outcome is not None:
+        if outcome is None:
+            self._left_out = True
+        else:
             await self._save(side, case, repeat, outcome)
 
     async def _call(self, side: _Side, call: ModelCall) -> Answer | ErrorCode | None:
@@ -402,7 +440,7 @@ class _Execution:
             "repeat": repeat,
             "created_at": utc_now(),
         }
-        cost = None
+        cost = tokens = None
         if isinstance(outcome, Answer):
             tokens = _believable(outcome.tokens)
             cost = _cost(side.price, tokens)
@@ -432,7 +470,7 @@ class _Execution:
                 # The project was deleted, and the run with it.
                 self._stop(None)
                 return
-        self._note_outcome(side, outcome, cost)
+        self._note_outcome(side, outcome, tokens)
         await self._announce()
 
     async def _write(
@@ -455,7 +493,7 @@ class _Execution:
                 if saved_id is None and await session.get(Result, values["id"]):
                     # It was saved by an earlier try, whose confirmation got lost.
                     return
-            costs = (
+            row = (
                 await session.execute(
                     update(Run)
                     .where(Run.id == self._run.id)
@@ -463,12 +501,22 @@ class _Execution:
                         actual_cost_usd=Run.actual_cost_usd + cost,
                         unreported_cost_usd=Run.unreported_cost_usd + unreported,
                     )
-                    .returning(Run.actual_cost_usd, Run.unreported_cost_usd)
+                    .returning(
+                        Run.actual_cost_usd,
+                        Run.unreported_cost_usd,
+                        Run.is_cancelling,
+                        Run.job_id,
+                    )
                 )
             ).one_or_none()
             await session.commit()
-        if costs is not None:
-            self._spent, self._unreported = costs
+        if row is not None:
+            self._spent, self._unreported, is_cancelling, job_id = row
+            if job_id != self._job_id:
+                self._cancelled = False
+                self._stop(None)
+            elif is_cancelling:
+                self._cancel()
 
     async def _save_cut_off(self) -> None:
         # Briefly, as the worker may be shutting down.
@@ -482,7 +530,7 @@ class _Execution:
             )
 
     def _note_outcome(
-        self, side: _Side, outcome: Answer | ErrorCode, cost: Decimal | None
+        self, side: _Side, outcome: Answer | ErrorCode, tokens: Tokens | None
     ) -> None:
         if not isinstance(outcome, Answer):
             self._failures += 1
@@ -490,13 +538,22 @@ class _Execution:
                 self._stop(RunStopReason.TOO_MANY_FAILURES)
             return
         self._failures = 0
-        if cost is not None:
-            side.measured_cost += cost
+        if tokens is not None:
+            side.measured = Tokens(
+                input=side.measured.input + tokens.input,
+                output=side.measured.output + tokens.output,
+            )
             side.measured_count += 1
+            side.expect()
 
     def _note_end(self, task: asyncio.Task) -> None:
         del self._active[task]
         self._one_ended.set()
+
+    def _cancel(self) -> None:
+        if not self._stopped.is_set():
+            self._cancelled = True
+            self._stop(None)
 
     def _stop(self, reason: RunStopReason | None) -> None:
         """Start no more calls. The ones underway are paid for, so they may end."""
@@ -514,19 +571,27 @@ class _Execution:
             await run_progress_service.announce(self._run.id)
 
     async def _finish(self) -> None:
-        if self._stopped.is_set() and self._reason is None:
+        if self._stopped.is_set() and self._reason is None and not self._cancelled:
             return
+        status, reason = RunStatus.COMPLETED, None
+        # It can stop when only its last calls are left, and still get every answer.
+        if self._left_out or self._reason is RunStopReason.TOO_MANY_FAILURES:
+            status = RunStatus.CANCELLED if self._cancelled else RunStatus.FAILED
+            reason = self._reason
 
         async def save() -> None:
             async with db.session() as session:
                 await session.execute(
                     update(Run)
-                    .where(Run.id == self._run.id, Run.status == RunStatus.RUNNING)
+                    .where(
+                        Run.id == self._run.id,
+                        Run.job_id == self._job_id,
+                        Run.status == RunStatus.RUNNING,
+                    )
                     .values(
-                        status=(
-                            RunStatus.FAILED if self._reason else RunStatus.COMPLETED
-                        ),
-                        stop_reason=self._reason,
+                        status=status,
+                        is_cancelling=False,
+                        stop_reason=reason,
                         finished_at=utc_now(),
                     )
                 )
@@ -535,7 +600,11 @@ class _Execution:
         await _persist(save)
         logger.info(
             "Run ended",
-            extra={"run_id": str(self._run.id), "stop_reason": self._reason},
+            extra={
+                "run_id": str(self._run.id),
+                "status": status,
+                "stop_reason": reason,
+            },
         )
         await run_progress_service.announce(self._run.id)
 
@@ -544,13 +613,13 @@ class RunExecutionService:
     def __init__(self) -> None:
         self._executions: set[_Execution] = set()
 
-    async def carry_out(self, run_id: uuid.UUID) -> None:
+    async def carry_out(self, run_id: uuid.UUID, job_id: uuid.UUID) -> None:
         """
-        Get a run's missing answers. Does nothing unless it's running. Raises
+        Get a run's missing answers. Does nothing unless this job has it. Raises
         ``JobPaused`` if the worker is stopping.
         """
         async with db.session() as session:
-            execution = await self._prepare(session, run_id)
+            execution = await self._prepare(session, run_id, job_id)
         if execution is None:
             return
         self._executions.add(execution)
@@ -565,15 +634,19 @@ class RunExecutionService:
             execution.pause()
 
     async def end_abandoned(self) -> None:
-        """End the runs whose job gave up, as nothing else would."""
+        """
+        End the runs whose job gave up, as nothing else would, and the cancelled ones
+        that no worker is carrying out any more.
+        """
         async with db.session() as session:
             has_job = (
                 select(Job.id)
                 .where(
-                    Job.project_id == Run.project_id,
-                    Job.kind == RUN_JOB_KIND,
-                    Job.payload["run_id"].astext == cast(Run.id, Text),
-                    Job.status != JobStatus.FAILED,
+                    Job.id == Run.job_id,
+                    or_(
+                        Job.status == JobStatus.RUNNING,
+                        and_(Job.status == JobStatus.QUEUED, ~Run.is_cancelling),
+                    ),
                 )
                 .exists()
             )
@@ -582,8 +655,15 @@ class RunExecutionService:
                     update(Run)
                     .where(Run.status == RunStatus.RUNNING, ~has_job)
                     .values(
-                        status=RunStatus.FAILED,
-                        stop_reason=RunStopReason.JOB_FAILED,
+                        status=sql_case(
+                            (Run.is_cancelling, RunStatus.CANCELLED.value),
+                            else_=RunStatus.FAILED.value,
+                        ),
+                        stop_reason=sql_case(
+                            (Run.is_cancelling, null()),
+                            else_=RunStopReason.JOB_FAILED.value,
+                        ),
+                        is_cancelling=False,
                         finished_at=utc_now(),
                     )
                     .returning(Run.id)
@@ -591,28 +671,32 @@ class RunExecutionService:
             )
             await session.commit()
         for run_id in ended:
-            logger.error("Run ended, as its job failed", extra={"run_id": str(run_id)})
+            logger.warning(
+                "Run ended, as no job carries it out", extra={"run_id": str(run_id)}
+            )
             await run_progress_service.announce(run_id)
 
     async def _prepare(
-        self, session: AppSession, run_id: uuid.UUID
+        self, session: AppSession, run_id: uuid.UUID, job_id: uuid.UUID
     ) -> _Execution | None:
         run = await session.get(Run, run_id)
-        if run is None or run.status is not RunStatus.RUNNING:
+        if run is None or run.status is not RunStatus.RUNNING or run.job_id != job_id:
             return None
         answers = run.repeats * await session.scalar(
             select(func.count()).where(
                 TestCase.dataset_version_id == run.dataset_version_id
             )
         )
-        # What the answers from before a worker died say about the cost.
+        # What the answers that are already saved say about the cost.
         past = {
             row.run_version_id: row
             for row in await session.execute(
                 select(
                     Result.run_version_id,
-                    func.coalesce(func.sum(Result.cost_usd), 0).label("cost"),
-                    func.count(Result.cost_usd).label("measured"),
+                    func.count().label("saved"),
+                    func.coalesce(func.sum(Result.input_tokens), 0).label("input"),
+                    func.coalesce(func.sum(Result.output_tokens), 0).label("output"),
+                    func.count(Result.output_tokens).label("measured"),
                 )
                 .where(Result.run_id == run_id)
                 .group_by(Result.run_version_id)
@@ -632,12 +716,27 @@ class RunExecutionService:
                 run_version=run_version,
                 prompt=prompt,
                 gate=gates.setdefault(prompt.provider, _Gate(run.parallel_calls)),
-                planned_cost=run_version.estimated_cost_usd / answers,
-                measured_cost=Decimal(found.cost) if found else Decimal(0),
+                is_complete=found is not None and found.saved == answers,
+                planned=_share(
+                    Tokens(
+                        input=run_version.estimated_input_tokens,
+                        output=run_version.estimated_output_tokens,
+                    ),
+                    answers,
+                ),
+                measured=Tokens(
+                    input=int(found.input) if found else 0,
+                    output=int(found.output) if found else 0,
+                ),
                 measured_count=found.measured if found else 0,
             )
             sides.append(side)
         return _Execution(run, sides)
+
+
+def _share(tokens: Tokens, count: int) -> Tokens:
+    """Divide, rounding up."""
+    return Tokens(input=-(-tokens.input // count), output=-(-tokens.output // count))
 
 
 def _believable(tokens: Tokens | None) -> Tokens | None:
@@ -688,7 +787,7 @@ run_execution_service = RunExecutionService()
 
 @job_service.handler(RUN_JOB_KIND)
 async def carry_out_run(job: Job) -> None:
-    await run_execution_service.carry_out(uuid.UUID(job.payload["run_id"]))
+    await run_execution_service.carry_out(uuid.UUID(job.payload["run_id"]), job.id)
 
 
 __all__ = ["run_execution_service"]

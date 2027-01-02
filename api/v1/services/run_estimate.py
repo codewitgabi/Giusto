@@ -54,6 +54,7 @@ class RunProblem:
 class Estimate:
     """For all of a version's answers in a run."""
 
+    answers: int
     input_tokens: int
     output_tokens: int
     output_basis: OutputBasis
@@ -115,13 +116,14 @@ class PromptMeasure:
             self._weight += size.weight
             if size.is_blank:
                 self._only_variables.append(set(names))
-        # How many cases fill the prompt with each number of tokens.
+        # How many answers need a prompt with each number of tokens.
         self.input_tokens: Counter[int] = Counter()
         self._missing: dict[str, _Found] = {name: _Found() for name in self._uses}
         self._blank = _Found()
         self._too_long = _Found()
 
-    def add(self, position: int, values: Mapping[str, Any]) -> None:
+    def add(self, position: int, values: Mapping[str, Any], answers: int = 1) -> None:
+        """Measure a case, which needs this many answers."""
         missing = [name for name in self._uses if name not in values]
         for name in missing:
             self._missing[name].add(position)
@@ -142,7 +144,7 @@ class PromptMeasure:
         if characters > MAX_PROMPT_CHARACTERS:
             self._too_long.add(position)
             return
-        self.input_tokens[weight // CHARACTERS_PER_TOKEN] += 1
+        self.input_tokens[weight // CHARACTERS_PER_TOKEN] += answers
 
     def problems(self) -> list[RunProblem]:
         found = [
@@ -174,18 +176,17 @@ class PromptMeasure:
         self,
         price: Price,
         *,
-        repeats: int,
         past_output_tokens: int | None,
         max_output_tokens: int | None,
     ) -> Estimate:
-        """Return the cost of the cases measured. Slow, so call it in a thread."""
+        """Return the cost of the answers measured. Slow, so call it in a thread."""
         if past_output_tokens is not None:
             basis, output = OutputBasis.PAST_ANSWERS, past_output_tokens
         else:
             basis, output = OutputBasis.GUESS, GUESSED_OUTPUT_TOKENS
         if max_output_tokens is not None:
             output = min(output, max_output_tokens)
-        cases = self.input_tokens.total()
+        answers = self.input_tokens.total()
 
         def total(tokens_per_answer: int) -> Decimal:
             # Each on its own, as a long prompt can have another price.
@@ -198,14 +199,12 @@ class PromptMeasure:
             )
 
         return Estimate(
-            input_tokens=repeats
-            * sum(size * count for size, count in self.input_tokens.items()),
-            output_tokens=repeats * output * cases,
+            answers=answers,
+            input_tokens=sum(size * count for size, count in self.input_tokens.items()),
+            output_tokens=output * answers,
             output_basis=basis,
-            cost_usd=repeats * total(output),
+            cost_usd=total(output),
             highest_cost_usd=(
-                None
-                if max_output_tokens is None
-                else repeats * total(max_output_tokens)
+                None if max_output_tokens is None else total(max_output_tokens)
             ),
         )

@@ -20,7 +20,9 @@ from api.v1.schemas.common import MAX_INTEGER
 from api.v1.schemas.run import (
     AnswerPage,
     CaseAnswersOut,
+    RemainingCostOut,
     ResultOut,
+    RunResume,
     RunStart,
     InvalidRunResponse,
     RunCreate,
@@ -77,6 +79,7 @@ def _to_run_out(details: RunDetails) -> RunOut:
     return RunOut(
         id=run.id,
         status=run.status,
+        cancelling=run.is_cancelling,
         stop_reason=run.stop_reason,
         dataset_id=details.dataset.id,
         dataset_name=details.dataset.name,
@@ -205,6 +208,64 @@ async def start_run(
         session, project.id, run_id, body.confirmed_cost_usd
     )
     return success_response("Run started", _to_run_out(details))
+
+
+@router.post("/{run_id}/cancel", summary="Cancel a run")
+async def cancel_run(
+    run_id: uuid.UUID,
+    project: Project = Depends(current_project),
+    session: AppSession = Depends(get_db),
+) -> SuccessResponse[RunOut]:
+    """
+    Starts no more calls. The ones underway are paid for, so they're still saved, and
+    until then the run is `cancelling`. It can be resumed afterwards.
+    """
+    details = await run_service.cancel(session, project.id, run_id)
+    return success_response("Run cancelled", _to_run_out(details))
+
+
+@router.get(
+    "/{run_id}/remaining",
+    summary="See what resuming a run is expected to cost",
+    responses={422: {"model": InvalidRunResponse, "description": "Invalid run"}},
+)
+async def get_remaining_cost(
+    run_id: uuid.UUID,
+    project: Project = Depends(current_project),
+    session: AppSession = Depends(get_db),
+) -> SuccessResponse[RemainingCostOut]:
+    """It calls no model and costs nothing."""
+    rest = await run_service.remaining_cost(session, project.id, run_id)
+    return success_response(
+        "Cost estimated",
+        RemainingCostOut(
+            answers=rest.answers,
+            estimated_cost_usd=rest.expected_usd,
+            spending_cap_usd=rest.spending_cap_usd,
+            lowest_cap_usd=rest.lowest_cap_usd,
+        ),
+    )
+
+
+@router.post(
+    "/{run_id}/resume",
+    summary="Resume a run that ended, which costs money",
+    responses={422: {"model": InvalidRunResponse, "description": "Invalid run"}},
+)
+async def resume_run(
+    run_id: uuid.UUID,
+    body: RunResume,
+    project: Project = Depends(current_project),
+    session: AppSession = Depends(get_db),
+) -> SuccessResponse[RunOut]:
+    """
+    Asks only for the answers that are missing or failed. It answers 409
+    `estimate_changed` if they're now expected to cost more than what was confirmed,
+    `spending_cap_too_low` with the `lowest_cap_usd` if the cap leaves no room for them,
+    and `connection_changed` if they would come from another place.
+    """
+    details = await run_service.resume(session, project.id, run_id, **body.model_dump())
+    return success_response("Run resumed", _to_run_out(details))
 
 
 @router.get("/{run_id}/answers", summary="List a run's answers, case by case")

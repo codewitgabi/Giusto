@@ -98,6 +98,12 @@ class Run(UUIDPrimaryKeyMixin, ProjectMixin, TimestampMixin, Base):
     status: Mapped[RunStatus] = mapped_column(
         text_enum(RunStatus, name="status"), default=RunStatus.PENDING
     )
+    # The job that carries it out, or did last. A worker with an older one has lost the
+    # run. There's no foreign key, as a job is deleted once it's done.
+    job_id: Mapped[uuid.UUID | None]
+    # Someone cancelled it, and its worker still has to save the calls underway. Until
+    # then it counts as running, so that no other worker starts on it.
+    is_cancelling: Mapped[bool] = mapped_column(default=False)
     # Set if it ended without every answer.
     stop_reason: Mapped[RunStopReason | None] = mapped_column(
         text_enum(RunStopReason, name="stop_reason")

@@ -216,6 +216,17 @@ that is expected to pass the cap, but the last few can cost a little more than e
 `unreportedCostUsd` estimates what was probably paid without a bill to go by, such as for
 calls that timed out. It counts towards the cap too.
 
+`POST .../cancel` starts no more calls, and still saves the ones underway. A run that was
+cancelled, failed, or has failed answers can be resumed. `GET .../remaining` says what
+the rest is expected to cost, and `POST .../resume` asks only for the answers that are
+missing or failed:
+
+```json
+{ "confirmedCostUsd": "0.750000000", "spendingCapUsd": "5" }
+```
+
+The cap is for the whole run, and only needed to change it.
+
 ## Trying a model
 
 This makes one real call, which costs a little. It asks for your key, and neither shows

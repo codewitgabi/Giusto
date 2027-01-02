@@ -2785,6 +2785,232 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/runs/{run_id}/cancel": {
+      "post": {
+        "tags": [
+          "Runs"
+        ],
+        "summary": "Cancel a run",
+        "description": "Starts no more calls. The ones underway are paid for, so they're still saved, and\nuntil then the run is `cancelling`. It can be resumed afterwards.",
+        "operationId": "cancelRun",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_RunOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/runs/{run_id}/remaining": {
+      "get": {
+        "tags": [
+          "Runs"
+        ],
+        "summary": "See what resuming a run is expected to cost",
+        "description": "It calls no model and costs nothing.",
+        "operationId": "getRemainingCost",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_RemainingCostOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRunResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/runs/{run_id}/resume": {
+      "post": {
+        "tags": [
+          "Runs"
+        ],
+        "summary": "Resume a run that ended, which costs money",
+        "description": "Asks only for the answers that are missing or failed. It answers 409\n`estimate_changed` if they're now expected to cost more than what was confirmed,\n`spending_cap_too_low` with the `lowest_cap_usd` if the cap leaves no room for them,\nand `connection_changed` if they would come from another place.",
+        "operationId": "resumeRun",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunResume"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse_RunOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRunResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/runs/{run_id}/answers": {
       "get": {
         "tags": [
@@ -4492,6 +4718,37 @@
         "title": "Reasoning",
         "description": "How much a model thinks before it answers. Few models accept every level."
       },
+      "RemainingCostOut": {
+        "properties": {
+          "answers": {
+            "type": "integer",
+            "title": "Answers",
+            "description": "How many are missing, including the failed ones."
+          },
+          "estimatedCostUsd": {
+            "type": "string",
+            "title": "Estimatedcostusd"
+          },
+          "spendingCapUsd": {
+            "type": "string",
+            "title": "Spendingcapusd",
+            "description": "The cap for the whole run if you don't send another. One that you chose stays as it is."
+          },
+          "lowestCapUsd": {
+            "type": "string",
+            "title": "Lowestcapusd",
+            "description": "What the run has cost so far plus what the rest is expected to. The cap can't be lower."
+          }
+        },
+        "type": "object",
+        "required": [
+          "answers",
+          "estimatedCostUsd",
+          "spendingCapUsd",
+          "lowestCapUsd"
+        ],
+        "title": "RemainingCostOut"
+      },
       "ResultOut": {
         "properties": {
           "id": {
@@ -4747,6 +5004,11 @@
           "status": {
             "$ref": "#/components/schemas/RunStatus"
           },
+          "cancelling": {
+            "type": "boolean",
+            "title": "Cancelling",
+            "description": "Someone cancelled it, and the calls underway are still being saved."
+          },
           "stopReason": {
             "anyOf": [
               {
@@ -4871,6 +5133,7 @@
         "required": [
           "id",
           "status",
+          "cancelling",
           "stopReason",
           "datasetId",
           "datasetName",
@@ -4966,6 +5229,11 @@
           "status": {
             "$ref": "#/components/schemas/RunStatus"
           },
+          "cancelling": {
+            "type": "boolean",
+            "title": "Cancelling",
+            "description": "Someone cancelled it, and the calls underway are still being saved."
+          },
           "finished": {
             "type": "boolean",
             "title": "Finished"
@@ -5000,6 +5268,7 @@
         "type": "object",
         "required": [
           "status",
+          "cancelling",
           "finished",
           "stopReason",
           "total",
@@ -5008,6 +5277,56 @@
           "actualCostUsd"
         ],
         "title": "RunProgress"
+      },
+      "RunResume": {
+        "properties": {
+          "confirmedCostUsd": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Confirmedcostusd",
+            "description": "The `estimatedCostUsd` of the rest, as it was shown to whoever resumes the run.",
+            "examples": [
+              "0.75"
+            ]
+          },
+          "spendingCapUsd": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "maximum": 1000000.0,
+                    "exclusiveMinimum": 0.0
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "description": "A new cap for the whole run, including what it has cost so far.",
+                "examples": [
+                  "2.50"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spendingcapusd"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "confirmedCostUsd"
+        ],
+        "title": "RunResume"
       },
       "RunStart": {
         "properties": {
@@ -5580,6 +5899,35 @@
           "data"
         ],
         "title": "SuccessResponse[PromptVersionSaved]"
+      },
+      "SuccessResponse_RemainingCostOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true,
+            "title": "Success",
+            "default": true
+          },
+          "status_code": {
+            "type": "integer",
+            "title": "Status Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "$ref": "#/components/schemas/RemainingCostOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "status_code",
+          "message",
+          "data"
+        ],
+        "title": "SuccessResponse[RemainingCostOut]"
       },
       "SuccessResponse_RunOut_": {
         "properties": {

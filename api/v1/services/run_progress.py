@@ -76,6 +76,7 @@ class RunProgressService:
             await session.execute(
                 select(
                     Run.status,
+                    Run.is_cancelling,
                     Run.stop_reason,
                     Run.actual_cost_usd,
                     (cases * versions * Run.repeats).label("total"),
@@ -88,6 +89,7 @@ class RunProgressService:
             return None
         return RunProgress(
             status=row.status,
+            cancelling=row.is_cancelling,
             finished=row.status in FINISHED,
             stop_reason=row.stop_reason,
             total=row.total,

@@ -16,7 +16,14 @@ PositiveUsd = Annotated[
 
 class RunProgress(CamelModel):
     status: RunStatus
-    # True once nothing more will change. Clients should then stop listening.
+    cancelling: Annotated[
+        bool,
+        Field(
+            description="Someone cancelled it, and the calls underway are still being "
+            "saved."
+        ),
+    ]
+    # True once nothing more will change, unless someone resumes the run. Clients should then stop listening.
     finished: bool
     # Why it ended without every answer, if it did.
     stop_reason: RunStopReason | None
@@ -121,6 +128,13 @@ class RunVersionOut(CamelModel):
 class RunOut(CamelModel):
     id: uuid.UUID
     status: RunStatus
+    cancelling: Annotated[
+        bool,
+        Field(
+            description="Someone cancelled it, and the calls underway are still being "
+            "saved."
+        ),
+    ]
     stop_reason: Annotated[
         RunStopReason | None,
         Field(description="Why a failed run ended before it had every answer."),
@@ -164,6 +178,51 @@ class RunStart(CamelModel):
             examples=["1.25"],
         ),
     ]
+
+
+class RemainingCostOut(CamelModel):
+    answers: Annotated[
+        int, Field(description="How many are missing, including the failed ones.")
+    ]
+    estimated_cost_usd: Money
+    spending_cap_usd: Annotated[
+        Money,
+        Field(
+            description="The cap for the whole run if you don't send another. One that "
+            "you chose stays as it is."
+        ),
+    ]
+    lowest_cap_usd: Annotated[
+        Money,
+        Field(
+            description="What the run has cost so far plus what the rest is expected "
+            "to. The cap can't be lower."
+        ),
+    ]
+
+
+class RunResume(CamelModel):
+    model_config = ConfigDict(extra="forbid")
+
+    confirmed_cost_usd: Annotated[
+        Decimal,
+        Field(
+            ge=0,
+            description="The `estimatedCostUsd` of the rest, as it was shown to whoever "
+            "resumes the run.",
+            examples=["0.75"],
+        ),
+    ]
+    spending_cap_usd: (
+        Annotated[
+            PositiveUsd,
+            Field(
+                description="A new cap for the whole run, including what it has cost "
+                "so far."
+            ),
+        ]
+        | None
+    ) = None
 
 
 class ResultOut(CamelModel):

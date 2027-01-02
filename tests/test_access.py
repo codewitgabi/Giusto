@@ -26,10 +26,12 @@ PUBLIC = {"getHealth", "signUp", "signIn", "signOut"}
 # The only operations that accept the project's API key.
 FOR_API_KEYS = {
     "editDataset",
+    "cancelRun",
     "createPrompt",
     "createRun",
     "getProject",
     "getPromptVersion",
+    "getRemainingCost",
     "getRun",
     "listAnswers",
     "listDatasetVersions",
@@ -39,6 +41,7 @@ FOR_API_KEYS = {
     "listPrompts",
     "listRuns",
     "listTestCases",
+    "resumeRun",
     "savePromptVersion",
     "startRun",
     "uploadDataset",
@@ -57,6 +60,7 @@ REQUESTS = {
     "createPrompt": {"json": {"name": "New", **PROMPT}},
     "savePromptVersion": {"json": {"baseVersion": 1, **PROMPT}},
     "editDataset": {"json": {"baseVersion": 1, "add": [{"input": {"q": "Hi"}}]}},
+    "resumeRun": {"json": {"confirmedCostUsd": "100", "spendingCapUsd": "100"}},
     "startRun": {"json": {"confirmedCostUsd": "100"}},
     "uploadDataset": {"params": {"name": "New", "format": "csv"}, "content": "q\nHi"},
     "uploadDatasetVersion": {"params": {"format": "csv"}, "content": "q\nHi"},
@@ -79,6 +83,8 @@ async def _call(client, name: str, ids: dict[str, str], **options):
     request = dict(REQUESTS.get(name, {}))
     if name == "startRun":
         ids = {**ids, "run_id": ids["pending_run_id"]}
+    if name == "cancelRun":
+        ids = {**ids, "run_id": ids["running_run_id"]}
     if name == "createRun":
         request["json"] = {
             "datasetVersionId": ids["dataset_version_id"],
@@ -119,22 +125,24 @@ async def real_ids(session) -> dict[str, str]:
         input_usd_per_million=Decimal(1),
         output_usd_per_million=Decimal(1),
     )
-    pending = await run_service.create(
-        session,
-        workspace.project.id,
-        RunSetup(
-            dataset_version_id=workspace.dataset_version.id,
-            current_version_id=workspace.prompt_version.id,
-            new_version_id=workspace.prompt_version.id,
-            repeats=1,
-            parallel_calls=1,
-            max_average_cost_usd=None,
-            max_p95_latency_ms=None,
-            spending_cap_usd=None,
-        ),
+    setup = RunSetup(
+        dataset_version_id=workspace.dataset_version.id,
+        current_version_id=workspace.prompt_version.id,
+        new_version_id=workspace.prompt_version.id,
+        repeats=1,
+        parallel_calls=1,
+        max_average_cost_usd=None,
+        max_p95_latency_ms=None,
+        spending_cap_usd=None,
     )
+    pending, running = [
+        await run_service.create(session, workspace.project.id, setup) for _ in range(2)
+    ]
+    running.run.status = RunStatus.RUNNING
+    await session.commit()
     return {
         "pending_run_id": str(pending.run.id),
+        "running_run_id": str(running.run.id),
         "api_key_id": str(api_key.id),
         "dataset_id": str(workspace.dataset_version.dataset_id),
         "dataset_version_id": str(workspace.dataset_version.id),

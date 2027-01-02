@@ -6,13 +6,22 @@ from datetime import datetime
 from decimal import ROUND_UP, Decimal
 from typing import Any
 
-from sqlalchemy import Select, delete, func, select, tuple_
+from sqlalchemy import (
+    Row,
+    Select,
+    delete,
+    func,
+    select,
+    tuple_,
+)
 
 from api.database import AppSession
 from api.v1.models import (
     Connection,
     Dataset,
     DatasetVersion,
+    Job,
+    JobStatus,
     Prompt,
     PromptVersion,
     Result,
@@ -25,6 +34,7 @@ from api.v1.models.base import utc_now
 from api.v1.services.jobs import job_service
 from api.v1.services.model_price import model_price_service
 from api.v1.services.providers import ModelSettings, prices
+from api.v1.services.run_progress import FINISHED, run_progress_service
 from api.v1.services.run_estimate import (
     Estimate,
     PromptMeasure,
@@ -96,6 +106,18 @@ class RunDetails:
     dataset_number: int
     case_count: int
     sides: list[RunSide]
+
+
+@dataclass(frozen=True, slots=True)
+class RemainingCost:
+    """What it takes to give an ended run the answers it misses."""
+
+    answers: int
+    expected_usd: Decimal
+    # What the cap becomes if no one chooses another.
+    spending_cap_usd: Decimal
+    # The lowest cap that leaves room for the expected cost.
+    lowest_cap_usd: Decimal
 
 
 @dataclass(frozen=True, slots=True)
@@ -245,14 +267,7 @@ class RunService:
         if it's now expected to cost more, or wouldn't work any more.
         """
         run = await self._pending(session, project_id, run_id)
-        rows = (
-            await session.execute(
-                select(RunVersion, PromptVersion)
-                .join(PromptVersion, PromptVersion.id == RunVersion.prompt_version_id)
-                .where(RunVersion.run_id == run_id)
-                .order_by(RunVersion.position)
-            )
-        ).all()
+        rows = await self._versions(session, run_id)
         plans = await self._plan(
             session,
             project_id,
@@ -280,14 +295,114 @@ class RunService:
             )
         run.status = RunStatus.RUNNING
         run.started_at = utc_now()
-        job_service.enqueue(
-            session,
-            project_id=project_id,
-            kind=RUN_JOB_KIND,
-            payload={"run_id": str(run_id)},
-        )
+        self._enqueue(session, run)
         await session.commit()
         return await self.get(session, project_id, run_id)
+
+    async def cancel(
+        self, session: AppSession, project_id: uuid.UUID, run_id: uuid.UUID
+    ) -> RunDetails:
+        """
+        Start no more of a run's calls. If a worker is carrying it out, the run ends
+        once the calls underway are saved, as they're paid for.
+        """
+        run = await self._find(session, project_id, run_id, lock=True)
+        if run.status is RunStatus.RUNNING:
+            # Waits for a worker that is just now taking the job, and then leaves it.
+            await session.execute(
+                delete(Job).where(Job.id == run.job_id, Job.status != JobStatus.RUNNING)
+            )
+            if await session.scalar(select(Job.id).where(Job.id == run.job_id)):
+                run.is_cancelling = True
+            else:
+                run.status = RunStatus.CANCELLED
+                run.is_cancelling = False
+                run.finished_at = utc_now()
+            await session.commit()
+            await run_progress_service.announce(run_id)
+        elif run.status is not RunStatus.CANCELLED:
+            raise APIError(
+                409, "run_not_running", "Only a running run can be cancelled"
+            )
+        return await self.get(session, project_id, run_id)
+
+    async def remaining_cost(
+        self, session: AppSession, project_id: uuid.UUID, run_id: uuid.UUID
+    ) -> RemainingCost:
+        """Return what resuming an ended run is expected to cost."""
+        run, _, plans = await self._plan_rest(session, project_id, run_id)
+        return _remaining_cost(run, plans)
+
+    async def resume(
+        self,
+        session: AppSession,
+        project_id: uuid.UUID,
+        run_id: uuid.UUID,
+        *,
+        confirmed_cost_usd: Decimal,
+        spending_cap_usd: Decimal | None,
+    ) -> RunDetails:
+        """
+        Get the answers that an ended run misses, and the failed ones again. Refused
+        if that's expected to cost more than what was confirmed, or than the cap.
+        """
+        _, rows, plans = await self._plan_rest(session, project_id, run_id)
+        # Planning takes a while, so only now keep others from resuming it too.
+        run = await self._ended(session, project_id, run_id, lock=True)
+        rest = _remaining_cost(run, plans)
+        cap = rest.spending_cap_usd if spending_cap_usd is None else spending_cap_usd
+        if rest.expected_usd > confirmed_cost_usd:
+            raise APIError(
+                409,
+                "estimate_changed",
+                "The rest of the run is now expected to cost more",
+                estimated_cost_usd=format(rest.expected_usd, "f"),
+                spending_cap_usd=format(cap, "f"),
+            )
+        # Without answers to get, the run only has to be marked as completed.
+        if rest.answers and cap < rest.lowest_cap_usd:
+            raise APIError(
+                409,
+                "spending_cap_too_low",
+                "The run would reach its spending cap before the end",
+                lowest_cap_usd=format(rest.lowest_cap_usd, "f"),
+            )
+        all_answers = run.repeats * await session.scalar(
+            select(func.count()).where(
+                TestCase.dataset_version_id == run.dataset_version_id
+            )
+        )
+        for (run_version, _), plan in zip(rows, plans, strict=True):
+            # Without any answers yet, the estimate is all there is to go by.
+            if plan and plan.estimate.answers == all_answers:
+                for name, value in plan.columns().items():
+                    setattr(run_version, name, value)
+        run.estimated_cost_usd = sum(
+            (run_version.estimated_cost_usd for run_version, _ in rows), Decimal(0)
+        )
+        run.has_default_cap = run.has_default_cap and spending_cap_usd is None
+        run.spending_cap_usd = cap
+        run.status = RunStatus.RUNNING
+        run.stop_reason = None
+        run.finished_at = None
+        await session.execute(
+            delete(Result).where(Result.run_id == run_id, Result.error.is_not(None))
+        )
+        # It can be left if it failed, or if its worker died after ending the run.
+        await session.execute(delete(Job).where(Job.id == run.job_id))
+        self._enqueue(session, run)
+        await session.commit()
+        return await self.get(session, project_id, run_id)
+
+    @staticmethod
+    def _enqueue(session: AppSession, run: Run) -> None:
+        job = job_service.enqueue(
+            session,
+            project_id=run.project_id,
+            kind=RUN_JOB_KIND,
+            payload={"run_id": str(run.id)},
+        )
+        run.job_id = job.id
 
     async def list_answers(
         self,
@@ -299,11 +414,7 @@ class RunService:
         limit: int,
     ) -> list[CaseAnswers]:
         """Return the answers to some of a run's cases, from a position."""
-        run = await session.scalar(
-            select(Run).where(Run.id == run_id, Run.project_id == project_id)
-        )
-        if run is None:
-            raise APIError(404, "not_found")
+        run = await self._find(session, project_id, run_id)
         found = {
             case.id: CaseAnswers(case, ([], []))
             for case in await session.scalars(
@@ -325,7 +436,7 @@ class RunService:
             found[result.test_case_id].sides[position].append(result)
         return list(found.values())
 
-    async def _pending(
+    async def _find(
         self,
         session: AppSession,
         project_id: uuid.UUID,
@@ -341,9 +452,73 @@ class RunService:
         run = await session.scalar(query.with_for_update() if lock else query)
         if run is None:
             raise APIError(404, "not_found")
+        return run
+
+    async def _pending(
+        self,
+        session: AppSession,
+        project_id: uuid.UUID,
+        run_id: uuid.UUID,
+        *,
+        lock: bool = False,
+    ) -> Run:
+        run = await self._find(session, project_id, run_id, lock=lock)
         if run.status is not RunStatus.PENDING:
             raise APIError(409, "run_already_started", "The run was started before")
         return run
+
+    async def _ended(
+        self,
+        session: AppSession,
+        project_id: uuid.UUID,
+        run_id: uuid.UUID,
+        *,
+        lock: bool = False,
+    ) -> Run:
+        run = await self._find(session, project_id, run_id, lock=lock)
+        if run.status is RunStatus.PENDING:
+            raise APIError(409, "run_not_started", "Start the run first")
+        if run.status not in FINISHED:
+            raise APIError(409, "run_is_running", "Wait for the run to stop first")
+        return run
+
+    @staticmethod
+    async def _versions(
+        session: AppSession, run_id: uuid.UUID
+    ) -> Sequence[Row[tuple[RunVersion, PromptVersion]]]:
+        """Return the versions that a run compares, the current one first."""
+        return (
+            await session.execute(
+                select(RunVersion, PromptVersion)
+                .join(PromptVersion, PromptVersion.id == RunVersion.prompt_version_id)
+                .where(RunVersion.run_id == run_id)
+                .order_by(RunVersion.position)
+            )
+        ).all()
+
+    async def _plan_rest(
+        self, session: AppSession, project_id: uuid.UUID, run_id: uuid.UUID
+    ) -> tuple[
+        Run, Sequence[Row[tuple[RunVersion, PromptVersion]]], list[_Plan | None]
+    ]:
+        """
+        Work out what an ended run still has to do. There's no plan for a version that
+        has all its answers.
+        """
+        run = await self._ended(session, project_id, run_id)
+        rows = await self._versions(session, run_id)
+        plans = await self._plan(
+            session,
+            project_id,
+            run.dataset_version_id,
+            [version for _, version in rows],
+            run.repeats,
+            resumed=[run_version for run_version, _ in rows],
+        )
+        # A run that ended otherwise only has to be marked as completed.
+        if run.status is RunStatus.COMPLETED and not any(plans):
+            raise APIError(409, "nothing_to_resume", "The run has every answer")
+        return run, rows, plans
 
     async def remove(
         self, session: AppSession, project_id: uuid.UUID, run_id: uuid.UUID
@@ -397,21 +572,23 @@ class RunService:
         dataset_version_id: uuid.UUID,
         sides: Sequence[PromptVersion],
         repeats: int,
-    ) -> list[_Plan]:
+        *,
+        resumed: Sequence[RunVersion] | None = None,
+    ) -> list[_Plan | None]:
         """
         Work out what the current and the new version will do with a dataset
-        version's cases. Raises a 422 that lists what would keep them from it.
+        version's cases, or None for a version that a resumed run already has every
+        answer of. Raises a 422 that lists what would keep them from it.
         """
-        # Once if they're the same.
-        versions = {version.id: version for version in sides}
-        measures = {
-            version_id: await asyncio.to_thread(PromptMeasure, version.messages)
-            for version_id, version in versions.items()
-        }
+        measures = [
+            await asyncio.to_thread(PromptMeasure, version.messages)
+            for version in sides
+        ]
+        missing = [0] * len(sides)
         next_position = 0
         while cases := (
             await session.execute(
-                select(TestCase.position, TestCase.input)
+                select(TestCase.id, TestCase.position, TestCase.input)
                 .where(
                     TestCase.dataset_version_id == dataset_version_id,
                     TestCase.position >= next_position,
@@ -420,16 +597,43 @@ class RunService:
                 .limit(CASES_AT_ONCE)
             )
         ).all():
-            await asyncio.to_thread(_measure, measures.values(), cases)
+            answered = {}
+            if resumed is not None:
+                answered = await self._count_answers(
+                    session, resumed[0].run_id, [case.id for case in cases]
+                )
+            needed = [
+                (
+                    case.position,
+                    case.input,
+                    [
+                        repeats - answered.get((side, case.id), 0)
+                        for side in range(len(sides))
+                    ],
+                )
+                for case in cases
+            ]
+            for _, _, counts in needed:
+                missing = [
+                    total + count for total, count in zip(missing, counts, strict=True)
+                ]
+            await asyncio.to_thread(_measure, measures, needed)
             next_position = cases[-1].position + 1
 
-        plans = {
-            version_id: await self._plan_version(
-                session, project_id, version, measures[version_id], repeats
+        chosen = [
+            (
+                await self._plan_version(
+                    session,
+                    project_id,
+                    version,
+                    measures[side],
+                    resumed=None if resumed is None else resumed[side],
+                )
+                if resumed is None or missing[side]
+                else None
             )
-            for version_id, version in versions.items()
-        }
-        chosen = [plans[version.id] for version in sides]
+            for side, version in enumerate(sides)
+        ]
         problems = [
             {"field": name, **_as_fields(problem)}
             for name, plan in zip(SIDES, chosen, strict=True)
@@ -442,13 +646,31 @@ class RunService:
             )
         return chosen
 
+    @staticmethod
+    async def _count_answers(
+        session: AppSession, run_id: uuid.UUID, case_ids: Sequence[uuid.UUID]
+    ) -> dict[tuple[int, uuid.UUID], int]:
+        """Count a run's answers by version, as its position, and case."""
+        rows = await session.execute(
+            select(RunVersion.position, Result.test_case_id, func.count())
+            .join(RunVersion, RunVersion.id == Result.run_version_id)
+            .where(
+                Result.run_id == run_id,
+                Result.test_case_id.in_(case_ids),
+                Result.error.is_(None),
+            )
+            .group_by(RunVersion.position, Result.test_case_id)
+        )
+        return {(side, case_id): count for side, case_id, count in rows}
+
     async def _plan_version(
         self,
         session: AppSession,
         project_id: uuid.UUID,
         version: PromptVersion,
         measure: PromptMeasure,
-        repeats: int,
+        *,
+        resumed: RunVersion | None,
     ) -> _Plan | list[RunProblem]:
         """Return one version's plan, or what's wrong with it."""
         problems = measure.problems()
@@ -466,6 +688,18 @@ class RunService:
                 )
             )
             return problems
+
+        if resumed is not None and (connection.provider, connection.base_url) != (
+            resumed.provider,
+            resumed.base_url,
+        ):
+            raise APIError(
+                409,
+                "connection_changed",
+                "The connection leads somewhere else now, and one run can't mix answers "
+                "from two places",
+                connection=connection.name,
+            )
 
         settings = ModelSettings(**version.settings)
         # It was checked when the prompt was saved, but the connection can have
@@ -493,7 +727,6 @@ class RunService:
         estimate = await asyncio.to_thread(
             measure.estimate,
             price,
-            repeats=repeats,
             past_output_tokens=await self._past_output_tokens(
                 session, version.id, connection
             ),
@@ -543,15 +776,32 @@ def _runs(project_id: uuid.UUID) -> Select[tuple[Run, Dataset, int, int]]:
 
 
 def _measure(
-    measures: Sequence[PromptMeasure], cases: Sequence[tuple[int, dict[str, Any]]]
+    measures: Sequence[PromptMeasure],
+    cases: Sequence[tuple[int, dict[str, Any], Sequence[int]]],
 ) -> None:
-    for position, values in cases:
-        for measure in measures:
-            measure.add(position, values)
+    for position, values, needed in cases:
+        for measure, answers in zip(measures, needed, strict=True):
+            if answers:
+                measure.add(position, values, answers)
 
 
-def _total(plans: Sequence[_Plan]) -> Decimal:
-    return sum((plan.estimate.cost_usd for plan in plans), Decimal(0))
+def _remaining_cost(run: Run, plans: Sequence[_Plan | None]) -> RemainingCost:
+    expected = _total(plans)
+    spent = run.actual_cost_usd + run.unreported_cost_usd
+    cap = run.spending_cap_usd
+    if run.has_default_cap:
+        cap = max(cap, spent + _default_cap(expected))
+    return RemainingCost(
+        answers=sum(plan.estimate.answers for plan in plans if plan),
+        expected_usd=expected,
+        spending_cap_usd=cap,
+        # With as many decimal places as a request can have.
+        lowest_cap_usd=(spent + expected).quantize(Decimal("1e-6"), ROUND_UP),
+    )
+
+
+def _total(plans: Sequence[_Plan | None]) -> Decimal:
+    return sum((plan.estimate.cost_usd for plan in plans if plan), Decimal(0))
 
 
 def _default_cap(expected: Decimal) -> Decimal:
