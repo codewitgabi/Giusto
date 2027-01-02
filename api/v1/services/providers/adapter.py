@@ -1,6 +1,7 @@
 import asyncio
 import json
 import time
+import warnings
 from collections.abc import Callable
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -38,6 +39,15 @@ from api.v1.services.providers.shapes import (
 from api.v1.utils.logger import get_logger
 
 logger = get_logger("providers")
+
+# The library warns when it drops a setting, and Google's package when an answer is cut
+# off. Here the first is refused, and the second is the answer's stop reason. Pytest has
+# filters of its own, so pyproject.toml lists these too.
+for _message in (
+    "Sampling parameters .* These settings will be ignored",
+    "Interaction stopped before completion",
+):
+    warnings.filterwarnings("ignore", message=_message, category=UserWarning)
 
 
 @dataclass(frozen=True)

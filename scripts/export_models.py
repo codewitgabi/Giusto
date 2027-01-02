@@ -7,7 +7,6 @@ API lists them from. Calls no provider. Run it after updating ``pydantic-ai-slim
 
 import asyncio
 import json
-import warnings
 from dataclasses import asdict
 
 from api.v1.models import Provider
@@ -28,7 +27,5 @@ async def render_models() -> str:
 
 
 if __name__ == "__main__":
-    # The library warns about each setting that a model doesn't accept.
-    warnings.simplefilter("ignore")
     MODELS_FILE.write_text(asyncio.run(render_models()), encoding="utf-8", newline="\n")
     print(f"Wrote {MODELS_FILE.name}")

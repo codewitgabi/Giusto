@@ -101,7 +101,7 @@ def test_recent_models_are_listed_with_prices(provider):
     "provider, model, sampling, needs_no_reasoning, levels",
     [
         (Provider.OPENAI, "gpt-4.1", True, False, ""),
-        (Provider.OPENAI, "gpt-5", False, False, "minimal low medium high"),
+        (Provider.OPENAI, "gpt-6.1-sol", False, False, "low medium high xhigh max"),
         (Provider.OPENAI, "gpt-5.5", True, True, "none low medium high xhigh"),
         (
             Provider.GEMINI,
@@ -111,7 +111,13 @@ def test_recent_models_are_listed_with_prices(provider):
             "minimal low medium high",
         ),
         (Provider.GEMINI, "gemini-3.8-flash", False, False, "low medium high"),
-        (Provider.ANTHROPIC, "claude-opus-4-5", True, True, "none low medium high"),
+        (
+            Provider.ANTHROPIC,
+            "claude-sonnet-4-6",
+            True,
+            True,
+            "none low medium high max",
+        ),
         (
             Provider.ANTHROPIC,
             "claude-opus-5-6",
